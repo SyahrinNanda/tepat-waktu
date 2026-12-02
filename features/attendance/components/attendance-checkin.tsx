@@ -279,7 +279,7 @@ export function AttendanceCheckin() {
   const date = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: timezone }).format(now);
   const dayStatus: DayStatus = !status?.attendance?.checkIn ? "missing-checkin" : !status.attendance.checkOut ? "missing-checkout" : "complete";
   const nextAction = status?.nextAction ?? (dayStatus === "missing-checkin" ? "check_in" : "check_out");
-  const actionLabel = (value: AttendanceAction) => value === "check_in" ? "Check-in" : "Check-out";
+  const actionLabel = (value: AttendanceAction) => value === "check_in" ? "Masuk" : "Pulang";
   const shortTime = (value: string | null | undefined) => value?.slice(0, 5) ?? null;
   const nowTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: timezone }).format(now);
   const shifts = status?.shifts ?? [];
@@ -288,14 +288,14 @@ export function AttendanceCheckin() {
 
   return (
     <div className="attendance-self-page">
-      <header className="product-page-header"><span className="breadcrumb">Beranda / Kehadiran / Check-in & Check-out</span><div><h1>Kehadiran Saya</h1><p>Ambil foto langsung dari kamera untuk mencatat waktu kehadiran.</p></div></header>
+      <header className="product-page-header"><span className="breadcrumb">Beranda / Kehadiran / Absen Masuk & Pulang</span><div><h1>Kehadiran Saya</h1><p>Ambil foto langsung dari kamera untuk mencatat waktu kehadiran.</p></div></header>
 
       <div className="attendance-self-grid">
         <section className="module-card attendance-clock-card">
           <span className="eyebrow">WAKTU PERUSAHAAN · {timezone}</span><strong className="live-clock" suppressHydrationWarning>{time}</strong><p suppressHydrationWarning>{date}</p>
           <div className="shift-summary"><span>{multiShift ? `${shifts.length} shift hari ini` : status?.schedule.name ?? "Jadwal Perusahaan"}</span>
             {multiShift
-              ? <><strong>{shifts.map((shift) => shift.name).join(" · ")}</strong><small>Pilih shift Anda saat check-in. Keterlambatan dihitung dari jam masuk shift yang dipilih.</small></>
+              ? <><strong>{shifts.map((shift) => shift.name).join(" · ")}</strong><small>Pilih shift Anda saat absen masuk. Keterlambatan dihitung dari jam masuk shift yang dipilih.</small></>
               : status?.schedule.isWorkday === false
               ? <><strong>Hari libur</strong><small>Hari ini libur menurut jadwal Anda. Kehadiran tetap bisa dicatat dan tidak dihitung terlambat.</small></>
               : <><strong>{shortTime(status?.schedule.startTime) ?? "08:00"} — {shortTime(status?.schedule.endTime) ?? "17:00"}</strong>
@@ -308,8 +308,8 @@ export function AttendanceCheckin() {
         <aside className="module-card attendance-status-card">
           <div className="detail-section-head"><div><ShieldCheck size={18} /><h2>Status Hari Ini</h2></div><span>{status?.attendance?.status?.toUpperCase() ?? "BELUM TERCATAT"}</span></div>
           <ol className="attendance-dayline">
-            <li className={dayStatus === "missing-checkin" ? "pending" : "done"}><i /><span><small>CHECK-IN</small><strong>{status?.attendance?.checkIn ? `Tercatat ${shortTime(status.attendance.checkIn)}` : "Belum tercatat"}</strong><em>{multiShift ? "Pilih shift saat check-in" : `Jadwal ${shortTime(status?.schedule.startTime) ?? "08:00"}`}</em></span></li>
-            <li className={dayStatus === "missing-checkout" ? "pending" : dayStatus === "complete" ? "done" : ""}><i /><span><small>CHECK-OUT</small><strong>{status?.attendance?.checkOut ? `Tercatat ${shortTime(status.attendance.checkOut)}` : dayStatus === "missing-checkout" ? "Belum tercatat" : "Menunggu check-in"}</strong><em>{multiShift ? "Sesuai shift" : `Jadwal ${shortTime(status?.schedule.endTime) ?? "17:00"}`}</em></span></li>
+            <li className={dayStatus === "missing-checkin" ? "pending" : "done"}><i /><span><small>MASUK</small><strong>{status?.attendance?.checkIn ? `Tercatat ${shortTime(status.attendance.checkIn)}` : "Belum tercatat"}</strong><em>{multiShift ? "Pilih shift saat absen masuk" : `Jadwal ${shortTime(status?.schedule.startTime) ?? "08:00"}`}</em></span></li>
+            <li className={dayStatus === "missing-checkout" ? "pending" : dayStatus === "complete" ? "done" : ""}><i /><span><small>PULANG</small><strong>{status?.attendance?.checkOut ? `Tercatat ${shortTime(status.attendance.checkOut)}` : dayStatus === "missing-checkout" ? "Belum tercatat" : "Menunggu absen masuk"}</strong><em>{multiShift ? "Sesuai shift" : `Jadwal ${shortTime(status?.schedule.endTime) ?? "17:00"}`}</em></span></li>
           </ol>
           <div className="attendance-security-note"><ShieldCheck size={18} /><span><strong>Foto tersimpan privat</strong><small>Tidak ada unggah galeri. Foto dan metadata disimpan ke object storage privat setelah server memvalidasi sesi dan role.</small></span></div>
         </aside>

@@ -9,12 +9,14 @@ import { dateInTimeZone, requireCompanyRole } from "@/lib/current-company";
 import { requireMenus } from "@/features/access/app-settings";
 import { accessScope, employeeInScope } from "@/features/access/team-scope";
 import { StatusBadge } from "@/components/status-badge";
+import { uuidParam } from "@/lib/route-params";
 
 export const metadata: Metadata = { title: "Detail Laporan Kehadiran Bulanan" };
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ month?: string; year?: string }> };
 
 export default async function Page({ params, searchParams }: Props) {
-  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const [{ id: rawId }, query] = await Promise.all([params, searchParams]);
+  const id = uuidParam(rawId);
   const context = await requireCompanyRole(["admin", "general_manager", "hrd", "manager"]);
   await requireMenus(context, ["menuLaporan"]);
   const today = dateInTimeZone(context.timezone);

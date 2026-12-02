@@ -4,7 +4,10 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
-import { subscriptionOrders, subscriptionPlans } from "@/db/schema";
+import { platformSettings, subscriptionOrders, subscriptionPlans } from "@/db/schema";
+import { DURATION_OPTIONS } from "@/features/subscriptions/plan-rules";
+import { DURATION_DISCOUNT_SETTING, MAX_DURATION_DISCOUNT, serializeDurationDiscounts, type DurationDiscounts } from "@/features/subscriptions/duration-discount";
+import { loadDurationDiscounts } from "@/features/subscriptions/server/duration-discounts";
 import { requireSuperAdmin } from "@/lib/superadmin";
 import { recordAudit } from "@/lib/audit";
 
@@ -98,4 +101,31 @@ export async function deletePlan(formData: FormData) {
 
   revalidatePath("/superadmin/paket");
   revalidatePath("/dashboard/langganan/paket");
+}
+
+export type DurationDiscountState = { status: "idle" | "success" | "error"; message: string };
+
+/** Saves the discount percent per subscription length (used by new invoices from now on). */
+export async function saveDurationDiscountsAction(_previous: DurationDiscountState, formData: FormData): Promise<DurationDiscountState> {
+  const session = await requireSuperAdmin();
+  const percent = z.coerce.number({ error: "Diskon harus berupa angka." }).int("Diskon harus bilangan bulat.").min(0, "Diskon minimal 0%.").max(MAX_DURATION_DISCOUNT, `Diskon maksimal ${MAX_DURATION_DISCOUNT}%.`);
+  const discounts: DurationDiscounts = {};
+  for (const months of DURATION_OPTIONS) {
+    const raw = formData.get(`discount_${months}`);
+    const parsed = percent.safeParse(typeof raw === "string" && raw.trim() ? raw : undefined);
+    if (!parsed.success) return { status: "error", message: `${months} bulan: ${parsed.error.issues[0]?.message ?? "Diskon tidak valid."}` };
+    discounts[months] = parsed.data;
+  }
+  const previous = await loadDurationDiscounts();
+  const value = serializeDurationDiscounts(discounts);
+  await db.insert(platformSettings).values({ key: DURATION_DISCOUNT_SETTING, value })
+    .onConflictDoUpdate({ target: platformSettings.key, set: { value, updatedAt: new Date() } });
+  const summary = DURATION_OPTIONS.map((months) => `${months} bln ${discounts[months]}%`).join(", ");
+  await recordAudit(session, { action: "plan.duration_discount", summary: `Mengubah diskon durasi langganan: ${summary}`, metadata: { previous, discounts } });
+
+  revalidatePath("/superadmin/paket");
+  revalidatePath("/dashboard/langganan");
+  revalidatePath("/dashboard/langganan/paket");
+  revalidatePath("/register");
+  return { status: "success", message: `Diskon durasi disimpan: ${summary}. Berlaku untuk invoice baru.` };
 }

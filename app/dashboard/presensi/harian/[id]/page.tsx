@@ -8,12 +8,13 @@ import { attendanceEvents, attendances, employees, user } from "@/db/schema";
 import { requireCompanyRole } from "@/lib/current-company";
 import { accessScope, employeeInScope } from "@/features/access/team-scope";
 import { StatusBadge } from "@/components/status-badge";
+import { uuidParam } from "@/lib/route-params";
 
 export const metadata: Metadata = { title: "Detail Kehadiran" };
 type Props = { params: Promise<{ id: string }> };
 
 export default async function Page({ params }: Props) {
-  const { id } = await params;
+  const id = uuidParam((await params).id);
   const context = await requireCompanyRole(["admin", "general_manager", "hrd", "manager"]);
   const [record] = await db.select({
     id: attendances.id, date: attendances.attendanceDate, checkIn: attendances.checkIn, checkOut: attendances.checkOut,
@@ -37,7 +38,7 @@ export default async function Page({ params }: Props) {
       <section className="card section-card"><div className="card-head"><div><h2 className="card-title">Ringkasan</h2><p className="card-subtitle">Sumber data dari record kehadiran tersimpan.</p></div><Clock3 size={18} /></div><div className="detail-grid">
         <Info label="Karyawan" value={record.name} /><Info label="Nomor induk" value={record.code} /><Info label="Divisi" value={record.department} /><Info label="Jabatan" value={record.position} /><Info label="Jam masuk" value={record.checkIn?.slice(0, 5) ?? "—"} /><Info label="Jam pulang" value={record.checkOut?.slice(0, 5) ?? "—"} />
       </div>{record.note ? <div className="invoice-note"><ShieldCheck size={17} /><span><strong>Catatan</strong><small>{record.note}</small></span></div> : null}</section>
-      <section className="card"><div className="card-head"><div><h2 className="card-title">Jejak check-in/check-out</h2><p className="card-subtitle">Waktu, lokasi, sumber, dan pelaku dicatat untuk audit.</p></div></div>{events.length ? <div className="table-wrap"><table className="table"><thead><tr><th>Aksi</th><th>Waktu server</th><th>Sumber</th><th>Lokasi</th><th>Pelaku</th><th>Bukti</th></tr></thead><tbody>{events.map((event) => <tr key={event.id}><td><StatusBadge value={event.type} /></td><td>{formatDateTime(event.occurredAt, context.timezone)}</td><td>{sourceLabel(event.source)}</td><td>{event.latitude != null && event.longitude != null ? <span>{event.latitude.toFixed(5)}, {event.longitude.toFixed(5)}<small style={{ display: "block" }}>akurasi {Math.round(event.accuracy ?? 0)} m</small></span> : "—"}</td><td>{event.actorName}</td><td>{event.photoAssetId ? <Link className="btn btn-sm btn-outline" href={`/api/files/${event.photoAssetId}`} target="_blank"><Camera size={14} /> Lihat foto</Link> : "Tanpa foto"}</td></tr>)}</tbody></table></div> : <div className="empty-state"><MapPin size={28} /><strong>Jejak lama</strong><span>Record ini dibuat sebelum audit event diaktifkan.</span></div>}</section>
+      <section className="card"><div className="card-head"><div><h2 className="card-title">Jejak absen masuk/pulang</h2><p className="card-subtitle">Waktu, lokasi, sumber, dan pelaku dicatat untuk audit.</p></div></div>{events.length ? <div className="table-wrap"><table className="table"><thead><tr><th>Aksi</th><th>Waktu server</th><th>Sumber</th><th>Lokasi</th><th>Pelaku</th><th>Bukti</th></tr></thead><tbody>{events.map((event) => <tr key={event.id}><td><StatusBadge value={event.type} /></td><td>{formatDateTime(event.occurredAt, context.timezone)}</td><td>{sourceLabel(event.source)}</td><td>{event.latitude != null && event.longitude != null ? <span>{event.latitude.toFixed(5)}, {event.longitude.toFixed(5)}<small style={{ display: "block" }}>akurasi {Math.round(event.accuracy ?? 0)} m</small></span> : "—"}</td><td>{event.actorName}</td><td>{event.photoAssetId ? <Link className="btn btn-sm btn-outline" href={`/api/files/${event.photoAssetId}`} target="_blank"><Camera size={14} /> Lihat foto</Link> : "Tanpa foto"}</td></tr>)}</tbody></table></div> : <div className="empty-state"><MapPin size={28} /><strong>Jejak lama</strong><span>Record ini dibuat sebelum audit event diaktifkan.</span></div>}</section>
     </div><aside className="detail-side"><section className="card section-card"><div className="card-head"><div><h2 className="card-title">Keamanan bukti</h2></div><ShieldCheck size={18} /></div><p className="card-subtitle">Foto tidak memakai URL publik. Endpoint file memeriksa session dan tenant pada setiap permintaan.</p></section></aside></section>
   </>;
 }

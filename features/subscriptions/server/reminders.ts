@@ -26,8 +26,8 @@ export function reminderEmail(company: CompanySubscription, level: 5 | 2) {
     ? `[Segera] ${plan} ${company.name} berakhir ${when}`
     : `Pengingat: ${plan} ${company.name} berakhir ${when}`;
   const next = trial
-    ? "Pilih paket berbayar agar seluruh karyawan tetap bisa check-in dan data tetap bisa diakses."
-    : `Perpanjang sekarang (mulai ${formatRupiah(order.monthlyPrice)}/bulan) agar seluruh karyawan tetap bisa check-in dan data tetap bisa diakses.`;
+    ? "Pilih paket berbayar agar seluruh karyawan tetap bisa absen masuk dan data tetap bisa diakses."
+    : `Perpanjang sekarang (mulai ${formatRupiah(order.monthlyPrice)}/bulan) agar seluruh karyawan tetap bisa absen masuk dan data tetap bisa diakses.`;
   const ends = order.endsAt ? longDate(order.endsAt) : "-";
   const text = [
     `Halo Admin ${company.name},`,

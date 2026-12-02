@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireCompany, SUBSCRIPTION_LOCKED_PATH } from "@/lib/current-company";
 import { SubscriptionManager } from "./subscription-manager";
 import { midtransPublicConfig } from "@/lib/midtrans";
+import { loadDurationDiscounts } from "@/features/subscriptions/server/duration-discounts";
 
 export const metadata: Metadata = { title: "Langganan" };
 
@@ -16,7 +17,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
   // Invoices and plans are the admin's business (the menu shows Langganan to admins only).
   if (context.role !== "admin" && context.role !== "owner") redirect("/dashboard");
   const { invoice } = await searchParams;
-  const [plans, [ownPlan], orders, [employeeTotal]] = await Promise.all([
+  const [plans, [ownPlan], orders, [employeeTotal], durationDiscounts] = await Promise.all([
     db.select().from(subscriptionPlans).where(and(eq(subscriptionPlans.active, true), or(isNull(subscriptionPlans.companyId), eq(subscriptionPlans.companyId, context.companyId)))).orderBy(asc(subscriptionPlans.monthlyPrice), asc(subscriptionPlans.maxEmployees)),
     // The company may still sit on a tier that is no longer sold; show it as-is.
     db.select().from(subscriptionPlans).where(eq(subscriptionPlans.code, context.plan)).limit(1),
@@ -26,6 +27,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
       amount: subscriptionOrders.amount,
       subtotal: subscriptionOrders.subtotal,
       discountAmount: subscriptionOrders.discountAmount,
+      durationDiscount: subscriptionOrders.durationDiscount,
+      durationDiscountPercent: subscriptionOrders.durationDiscountPercent,
       couponCode: subscriptionOrders.couponCode,
       adminFee: subscriptionOrders.adminFee,
       status: subscriptionOrders.status,
@@ -41,6 +44,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
     }).from(subscriptionOrders).innerJoin(subscriptionPlans, eq(subscriptionOrders.planId, subscriptionPlans.id))
       .where(eq(subscriptionOrders.companyId, context.companyId)).orderBy(desc(subscriptionOrders.createdAt)),
     db.select({ value: count() }).from(employees).where(and(eq(employees.companyId, context.companyId), eq(employees.status, "active"))),
+    loadDurationDiscounts(),
   ]);
   const currentPlan = ownPlan ?? plans.find((plan) => plan.code === "free") ?? plans[0];
   if (!currentPlan) return <section className="module-card empty-state">Belum ada paket aktif yang tersedia.</section>;
@@ -60,6 +64,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
       canManage={context.role === "admin" || context.role === "owner"}
       initialInvoiceId={invoice}
       midtrans={midtransPublicConfig()}
+      durationDiscounts={durationDiscounts}
     />
   </div>;
 }

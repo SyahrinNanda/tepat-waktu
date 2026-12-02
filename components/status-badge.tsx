@@ -2,7 +2,7 @@ const labels: Record<string, string> = {
   present: "Hadir", late: "Terlambat", absent: "Tidak hadir", leave: "Cuti",
   pending: "Menunggu", approved: "Disetujui", rejected: "Ditolak",
   active: "Aktif", inactive: "Nonaktif", annual: "Cuti tahunan", sick: "Sakit", permission: "Izin", special: "Cuti khusus",
-  check_in: "Check-in", check_out: "Check-out",
+  check_in: "Masuk", check_out: "Pulang",
 };
 
 const colors: Record<string, string> = {

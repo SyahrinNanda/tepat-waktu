@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { ImagePlus, Pencil, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -47,7 +48,7 @@ export function AnnouncementManager({ initialRows, canManage }: { initialRows: A
       </div>
       {error && editing === undefined ? <div className="announcement-inline-error">{error}</div> : null}
       <div className="announcement-table-wrap"><table className="announcement-table"><thead><tr><th>#</th><th>Gambar</th><th>Judul Pemberitahuan</th><th>Deskripsi Singkat</th><th>Tanggal</th>{canManage ? <th>Aksi</th> : null}</tr></thead><tbody>
-        {filtered.map((row, index) => <tr key={row.id}><td data-label="Nomor">{index + 1}</td><td data-label="Gambar">{row.imageAssetId ? <Image className="announcement-thumb" src={`/api/files/${row.imageAssetId}`} alt="" width={78} height={52} unoptimized /> : <span className="announcement-no-image"><ImagePlus size={18} /></span>}</td><td data-label="Judul"><strong>{row.title}</strong></td><td data-label="Deskripsi"><span className="announcement-summary">{row.summary}</span></td><td data-label="Tanggal">{new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(new Date(row.createdAt))}</td>{canManage ? <td data-label="Aksi"><div className="announcement-actions"><button type="button" onClick={() => { setError(""); setEditing(row); }} aria-label="Ubah"><Pencil size={15} /></button><button type="button" className="danger" onClick={() => setDeleteTarget(row)} aria-label="Hapus"><Trash2 size={15} /></button></div></td> : null}</tr>)}
+        {filtered.map((row, index) => <tr key={row.id}><td data-label="Nomor">{index + 1}</td><td data-label="Gambar">{row.imageAssetId ? <Image className="announcement-thumb" src={`/api/files/${row.imageAssetId}`} alt="" width={78} height={52} unoptimized /> : <span className="announcement-no-image"><ImagePlus size={18} /></span>}</td><td data-label="Judul"><Link className="announcement-title-link" href={`/dashboard/pengumuman/${row.id}`}><strong>{row.title}</strong></Link></td><td data-label="Deskripsi"><span className="announcement-summary">{row.summary}</span></td><td data-label="Tanggal">{new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(new Date(row.createdAt))}</td>{canManage ? <td data-label="Aksi"><div className="announcement-actions"><button type="button" onClick={() => { setError(""); setEditing(row); }} aria-label="Ubah"><Pencil size={15} /></button><button type="button" className="danger" onClick={() => setDeleteTarget(row)} aria-label="Hapus"><Trash2 size={15} /></button></div></td> : null}</tr>)}
         {!filtered.length ? <tr className="announcement-empty-row"><td colSpan={canManage ? 6 : 5}><div className="announcement-empty"><span className="loading-dots"><i /><i /><i /><i /></span><strong>{query ? "Pemberitahuan tidak ditemukan" : "Belum ada pemberitahuan"}</strong><small>{query ? "Coba gunakan kata kunci lain." : "Tambahkan pemberitahuan pertama untuk perusahaan ini."}</small></div></td></tr> : null}
       </tbody></table></div>
     </section>

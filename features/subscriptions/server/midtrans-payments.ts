@@ -47,7 +47,8 @@ export async function startMidtransPayment(input: { orderId: string; companyId: 
   if (!midtransConfig().configured) throw new PaymentError("Pembayaran online belum diaktifkan. Hubungi tim TepatWaktu untuk pembayaran manual.");
   const [order] = await db.select({
     id: subscriptionOrders.id, invoiceNumber: subscriptionOrders.invoiceNumber, status: subscriptionOrders.status, subtotal: subscriptionOrders.subtotal,
-    discountAmount: subscriptionOrders.discountAmount, paymentMethod: subscriptionOrders.paymentMethod, snapToken: subscriptionOrders.snapToken,
+    discountAmount: subscriptionOrders.discountAmount, durationDiscount: subscriptionOrders.durationDiscount, durationDiscountPercent: subscriptionOrders.durationDiscountPercent,
+    paymentMethod: subscriptionOrders.paymentMethod, snapToken: subscriptionOrders.snapToken,
     snapRedirectUrl: subscriptionOrders.snapRedirectUrl, gatewayOrderId: subscriptionOrders.gatewayOrderId, gatewayStatus: subscriptionOrders.gatewayStatus,
     paymentRequestedAt: subscriptionOrders.paymentRequestedAt, planName: subscriptionPlans.name, durationMonths: subscriptionOrders.durationMonths,
     companyPhone: companies.phone,
@@ -71,7 +72,8 @@ export async function startMidtransPayment(input: { orderId: string; companyId: 
   const gatewayOrderId = attemptOrderId(order.invoiceNumber);
   const items = [
     { id: "paket", name: `Paket ${order.planName} ${order.durationMonths} bulan`, price: order.subtotal, quantity: 1 },
-    ...(order.discountAmount > 0 ? [{ id: "diskon", name: "Diskon kupon", price: -order.discountAmount, quantity: 1 }] : []),
+    ...(order.durationDiscount > 0 ? [{ id: "diskon-durasi", name: `Diskon durasi ${order.durationMonths} bulan (${order.durationDiscountPercent}%)`, price: -order.durationDiscount, quantity: 1 }] : []),
+    ...(order.discountAmount - order.durationDiscount > 0 ? [{ id: "diskon", name: "Diskon kupon", price: -(order.discountAmount - order.durationDiscount), quantity: 1 }] : []),
     ...(adminFee > 0 ? [{ id: "biaya-admin", name: "Biaya admin pembayaran", price: adminFee, quantity: 1 }] : []),
   ];
   const snap = await createSnapTransaction({

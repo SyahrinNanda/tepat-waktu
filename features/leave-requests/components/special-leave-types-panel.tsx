@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { Pencil, Plus, Save, Trash2 } from "lucide-react";
-import { LocationModal } from "@/features/master-data/shared/location-modal";
 import { confirmAction } from "@/components/confirm-dialog";
 import { SPECIAL_LEAVE_SUGGESTIONS } from "@/features/leave-requests/leave-types";
 
@@ -21,13 +20,9 @@ export function describeKind(kind: Pick<SpecialLeaveKind, "durationDays" | "paid
   ].filter(Boolean).join(" · ");
 }
 
-/** Admin / GM / HRD manage the company's own kinds of Cuti Khusus (Menikah, Melahirkan, Berduka...). */
-export function SpecialLeaveTypesModal({ kinds, onChange, onClose, onCreated }: {
-  kinds: SpecialLeaveKind[];
-  onChange: (kinds: SpecialLeaveKind[]) => void;
-  onClose: () => void;
-  onCreated?: (kind: SpecialLeaveKind) => void;
-}) {
+/** Admin / GM / HRD manage the company's own kinds of Cuti Khusus (Menikah, Melahirkan, Berduka...) on Master Data → Aturan Cuti. */
+export function SpecialLeaveTypesPanel({ initialKinds }: { initialKinds: SpecialLeaveKind[] }) {
+  const [kinds, onChange] = useState<SpecialLeaveKind[]>(initialKinds);
   const [draft, setDraft] = useState<Draft>(emptyDraft), [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const taken = new Set(kinds.map((kind) => kind.name.toLowerCase()));
@@ -54,7 +49,6 @@ export function SpecialLeaveTypesModal({ kinds, onChange, onClose, onCreated }: 
       const result = await call("/api/leave-requests/special-types", "POST", toBody(input));
       if (!result?.row) return;
       onChange(sorted([...kinds, result.row]));
-      onCreated?.(result.row);
     }
     setDraft(emptyDraft); setEditingId(null);
   }
@@ -67,8 +61,7 @@ export function SpecialLeaveTypesModal({ kinds, onChange, onClose, onCreated }: 
     if (editingId === kind.id) { setEditingId(null); setDraft(emptyDraft); }
   }
 
-  return <LocationModal title="Jenis Cuti Khusus" onClose={onClose}>
-    <div className="special-kinds">
+  return <div className="special-kinds special-kinds-page">
       <p className="special-kinds-intro">Atur jenis cuti khusus perusahaan Anda. Jika <strong>durasi</strong> diisi, karyawan cukup memilih tanggal mulai dan tanggal selesai dihitung otomatis dalam <strong>hari kerja</strong> sesuai jadwal jabatannya (hari libur jadwal tidak dihitung). Cuti khusus tidak mengurangi jatah cuti tahunan.</p>
       {kinds.length ? <ul className="special-kinds-list">{kinds.map((kind) => <li key={kind.id} className={editingId === kind.id ? "editing" : ""}>
         <div><strong>{kind.name}</strong><small>{describeKind(kind)}</small></div>
@@ -93,7 +86,5 @@ export function SpecialLeaveTypesModal({ kinds, onChange, onClose, onCreated }: 
 
       {!editingId && suggestions.length > 0 && <div className="special-kinds-suggest"><span>Saran sesuai UU Ketenagakerjaan (durasi dalam hari kerja, bisa diubah setelah ditambahkan):</span>{suggestions.map((item) => <button type="button" key={item.name} disabled={busy} onClick={() => submit({ name: item.name, durationDays: String(item.durationDays), paid: true })}><Plus size={12}/> {item.name} <small>{item.durationDays} hari</small></button>)}</div>}
       {error && <div className="announcement-inline-error">{error}</div>}
-    </div>
-    <footer className="special-kinds-footer"><button type="button" className="btn btn-outline btn-sm" onClick={onClose}>Selesai</button></footer>
-  </LocationModal>;
+    </div>;
 }

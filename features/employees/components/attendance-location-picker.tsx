@@ -11,12 +11,12 @@ export type LocationOption = { id: string; name: string; address: string; radius
  * "Lokasi Absen Karyawan": all company locations, or (unchecked) a searchable multi-select dropdown
  * of work locations. Picked ids are submitted as repeated `attendanceLocationIds` fields.
  */
-export function AttendanceLocationPicker({ locations, defaultAll = true, defaultSelected = [] }: { locations: LocationOption[]; defaultAll?: boolean; defaultSelected?: string[] }) {
+export function AttendanceLocationPicker({ locations, defaultAll = true, defaultSelected = [], required = false }: { locations: LocationOption[]; defaultAll?: boolean; defaultSelected?: string[]; required?: boolean }) {
   const [all, setAll] = useState(defaultAll);
   const [selected, setSelected] = useState<string[]>(defaultSelected.filter((id) => locations.some((location) => location.id === id)));
 
   return <fieldset className="employee-location-choice">
-    <legend>Lokasi Absen Karyawan</legend>
+    <legend>Lokasi Absen Karyawan{required && <b className="employee-required" aria-hidden="true"> *</b>}</legend>
     <label><input name="allAttendanceLocations" type="checkbox" checked={all} onChange={(event) => setAll(event.target.checked)}/> Semua Lokasi Perusahaan</label>
     {!all && <div className="employee-location-select">
       <MultiSelectDropdown name="attendanceLocationIds" required

@@ -766,7 +766,7 @@ export function DailyAttendanceManager({
             <h3 className="confirm-title">Hapus Data Kehadiran</h3>
             <p className="confirm-desc">
               Apakah Anda yakin ingin menghapus catatan kehadiran pegawai ini? Data riwayat audit
-              check-in dan check-out akan ikut dihapus.
+              absen masuk dan pulang akan ikut dihapus.
             </p>
             <div className="confirm-actions">
               <button

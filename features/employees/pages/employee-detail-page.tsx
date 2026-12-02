@@ -18,12 +18,13 @@ import { employeeDevices } from "@/features/employees/server/device-service";
 import { employeeAccountStatuses } from "@/features/invitations/server/employee-account";
 import { employeeAccountMessage } from "@/features/invitations/account-messages";
 import { EmployeeAccountCard } from "@/features/invitations/components/employee-account-card";
+import { uuidParam } from "@/lib/route-params";
 
 export const metadata: Metadata = { title: "Detail Karyawan" };
 const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ month?: string; year?: string; akun?: string; tab?: string; from?: string; to?: string }> }) {
-  const { id } = await params; const query = await searchParams;
+  const id = uuidParam((await params).id); const query = await searchParams;
   const context = await requireCompanyRole(["admin", "general_manager", "hrd", "manager"]);
   const now = new Date(); const month = Math.min(12, Math.max(1, Number(query.month) || now.getMonth() + 1)); const year = Math.min(2100, Math.max(2000, Number(query.year) || now.getFullYear()));
   const from = `${year}-${String(month).padStart(2, "0")}-01`; const to = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
@@ -67,6 +68,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <Info label="Tanggal Lahir" value={employee.birthDate}/><Info label="Foto Selfie" value={documents.selfie ? "Lihat foto" : "–"} href={documents.selfie ? `/api/files/${documents.selfie}` : undefined}/>
         <Info label="Tgl Karyawan Bergabung" value={employee.joinedAt}/><Info label="Foto KTP" value={documents.identity_card ? "Lihat dokumen" : "–"} href={documents.identity_card ? `/api/files/${documents.identity_card}` : undefined}/>
         <Info label="Foto Ijazah" value={documents.certificate ? "Lihat dokumen" : "–"} href={documents.certificate ? `/api/files/${documents.certificate}` : undefined}/>
+        <Info label="Tipe Kontrak" value={employee.contractType ? `${employee.contractType}${employee.contractType !== "Tetap" && employee.contractEndDate ? ` · berakhir ${employee.contractEndDate}` : ""}` : null}/>
       </div></div>
     </section>
     <section className="employee-detail-tabs-card">

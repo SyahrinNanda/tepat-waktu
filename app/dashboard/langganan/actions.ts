@@ -10,6 +10,8 @@ import { requireCompanyRole } from "@/lib/current-company";
 import { DURATION_OPTIONS, ONLINE_PAYMENT_METHODS, paymentAdminFee, periodEnd, trialPeriod } from "@/features/subscriptions/plan-rules";
 import { PaymentError, startMidtransPayment, syncInvoicePayment } from "@/features/subscriptions/server/midtrans-payments";
 import { midtransConfig, MidtransError } from "@/lib/midtrans";
+import { quotePackage } from "@/features/subscriptions/duration-discount";
+import { loadDurationDiscounts } from "@/features/subscriptions/server/duration-discounts";
 
 export type ActionState = {
   status: "idle" | "success" | "error";
@@ -47,18 +49,19 @@ export async function requestSubscription(_previous: ActionState, formData: Form
   }
 
   const period = plan.monthlyPrice === 0 ? trialPeriod(plan) : { durationMonths: parsed.data.durationMonths, durationDays: 0 };
-  const subtotal = plan.monthlyPrice * period.durationMonths;
+  // Catalog plans get the duration discount; a negotiated custom plan (companyId set) keeps its price.
+  const quote = quotePackage({ monthlyPrice: plan.monthlyPrice, months: period.durationMonths, discountable: !plan.companyId, discounts: await loadDurationDiscounts() });
   const now = new Date();
   let couponError: string | null = null;
   const [order] = await db.transaction(async (tx) => {
     // The coupon is re-checked under a row lock so a limited quota cannot be overspent.
     let coupon: CouponCheck | null = null;
     if (couponCode) {
-      coupon = await evaluateCoupon({ code: couponCode, companyId: context.companyId, planCode: plan.code, durationMonths: period.durationMonths, subtotal }, { executor: tx, lock: true, now });
+      coupon = await evaluateCoupon({ code: couponCode, companyId: context.companyId, planCode: plan.code, durationMonths: period.durationMonths, subtotal: quote.price }, { executor: tx, lock: true, now });
       if (!coupon.ok) { couponError = coupon.message; tx.rollback(); }
     }
-    const discountAmount = coupon?.ok ? coupon.discount : 0;
-    const amount = subtotal - discountAmount;
+    const couponDiscount = coupon?.ok ? coupon.discount : 0;
+    const amount = quote.price - couponDiscount;
     const isFree = amount === 0;
     const [created] = await tx.insert(subscriptionOrders).values({
       companyId: context.companyId,
@@ -66,8 +69,10 @@ export async function requestSubscription(_previous: ActionState, formData: Form
       invoiceNumber: `ATD-${now.toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       transactionType,
       ...period,
-      subtotal,
-      discountAmount,
+      subtotal: quote.subtotal,
+      discountAmount: quote.durationDiscount + couponDiscount,
+      durationDiscountPercent: quote.durationPercent,
+      durationDiscount: quote.durationDiscount,
       couponCode: coupon?.ok ? coupon.code : null,
       adminFee: 0,
       amount,
@@ -76,7 +81,7 @@ export async function requestSubscription(_previous: ActionState, formData: Form
       endsAt: isFree ? periodEnd(now, period) : null,
       requestedBy: context.session.user.id,
     }).returning({ id: subscriptionOrders.id, amount: subscriptionOrders.amount });
-    if (coupon?.ok) await tx.insert(couponRedemptions).values({ couponId: coupon.couponId, companyId: context.companyId, orderId: created.id, discountAmount });
+    if (coupon?.ok) await tx.insert(couponRedemptions).values({ couponId: coupon.couponId, companyId: context.companyId, orderId: created.id, discountAmount: couponDiscount });
     if (isFree) await tx.update(companies).set({ plan: plan.code, updatedAt: now }).where(eq(companies.id, context.companyId));
     return [created];
   }).catch((error) => {
@@ -174,8 +179,9 @@ export async function previewCoupon(input: { planId: string; durationMonths: num
   if (!parsed.success) return { status: "invalid", message: "Pilih paket dan durasi terlebih dahulu." };
   const [plan] = await db.select().from(subscriptionPlans).where(and(eq(subscriptionPlans.id, parsed.data.planId), eq(subscriptionPlans.active, true), or(isNull(subscriptionPlans.companyId), eq(subscriptionPlans.companyId, context.companyId)))).limit(1);
   if (!plan) return { status: "invalid", message: "Paket tidak tersedia." };
-  const subtotal = plan.monthlyPrice * parsed.data.durationMonths;
-  const result = await evaluateCoupon({ code: parsed.data.code, companyId: context.companyId, planCode: plan.code, durationMonths: parsed.data.durationMonths, subtotal });
+  // The coupon applies to the price after the duration discount, as in requestSubscription.
+  const { price } = quotePackage({ monthlyPrice: plan.monthlyPrice, months: parsed.data.durationMonths, discountable: !plan.companyId, discounts: await loadDurationDiscounts() });
+  const result = await evaluateCoupon({ code: parsed.data.code, companyId: context.companyId, planCode: plan.code, durationMonths: parsed.data.durationMonths, subtotal: price });
   if (!result.ok) return { status: "invalid", message: result.message };
-  return { status: "valid", message: `Kupon ${result.code} (${result.label}) dipakai.`, discount: result.discount, total: subtotal - result.discount, code: result.code };
+  return { status: "valid", message: `Kupon ${result.code} (${result.label}) dipakai.`, discount: result.discount, total: price - result.discount, code: result.code };
 }

@@ -7,7 +7,6 @@ import { DEFAULT_PAYROLL_RULES, type PayrollRules } from "./payslip-calculation"
 
 export const payrollRulesSchema = z.object({
   breakMinutes: z.coerce.number().int().min(0, "Durasi istirahat tidak boleh negatif.").max(240, "Durasi istirahat maksimal 240 menit."),
-  breakMinWorkMinutes: z.coerce.number().int().min(0).max(720),
   lateDeductionMode: z.enum(["none", "per_day", "per_hour", "per_minute"]),
   lateDeductionAmount: z.coerce.number().int().min(0).max(100_000_000),
   absentDeductionMode: z.enum(["daily_rate", "fixed", "none"]),

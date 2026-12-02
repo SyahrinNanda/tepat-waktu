@@ -104,7 +104,7 @@ const groups: NavGroup[] = [
     icon: CalendarCheck2,
     base: "/dashboard/presensi",
     children: [
-      { href: "/dashboard/presensi/check-in", label: "Check-in / Check-out", roles: ["general_manager", "hrd", "manager", "employee"] },
+      { href: "/dashboard/presensi/check-in", label: "Absen Masuk / Pulang", roles: ["general_manager", "hrd", "manager", "employee"] },
       { href: "/dashboard/presensi/harian", label: "Kehadiran", roles: managementRoles },
       { href: "/dashboard/presensi/riwayat", label: "Riwayat", roles: ["admin", "general_manager", "hrd", "manager", "employee"] },
       { href: "/dashboard/presensi/bulanan", label: "Laporan Bulanan", roles: managementRoles, menus: ["menuLaporan"] },

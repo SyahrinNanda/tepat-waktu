@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { db } from "@/db";
 import { companyMembers, employees, fileAssets } from "@/db/schema";
 import { AttendanceError, authenticatedActor } from "@/features/attendance/server/attendance-service";
@@ -13,6 +14,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const actor = await authenticatedActor(request);
     const { id } = await params;
+    // A malformed id would make Postgres throw (500); it is simply a missing file.
+    if (!z.uuid().safeParse(id).success) throw new AttendanceError("File tidak ditemukan.", 404);
     const [asset] = await db.select().from(fileAssets).where(eq(fileAssets.id, id)).limit(1);
     if (!asset) throw new AttendanceError("File tidak ditemukan.", 404);
 

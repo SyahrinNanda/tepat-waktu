@@ -18,6 +18,15 @@ import { parseEmployeeLocations, saveEmployeeLocations } from "@/features/employ
 import { employeeEmailConflict, isDuplicateEmployeeEmail } from "@/features/employees/server/employee-email";
 
 const requiredText = z.string().trim().min(1);
+const mustFill = (message: string) => z.string(message).trim().min(1, message);
+/** Optional "Tanggal Berakhir Kontrak": a date or empty. */
+const optionalContractEnd = z.union([z.iso.date("Tanggal berakhir kontrak tidak valid."), z.literal("")]).optional();
+/** Only non-permanent contracts keep an end date; it cannot be before the first working day. */
+function contractEndFor(contractType: string | undefined, endDate: string | undefined, joinedAt: string) {
+  if (!contractType || contractType === "Tetap" || !endDate) return null;
+  if (endDate < joinedAt) throw new Error("Tanggal berakhir kontrak tidak boleh sebelum tanggal mulai kerja.");
+  return endDate;
+}
 
 export type EmployeeFormState = { error?: string };
 
@@ -42,12 +51,23 @@ export async function updateEmployeeAction(form: FormData): Promise<EmployeeForm
 
 export async function createEmployee(form: FormData) {
   const context = await requireCompanyRole(["admin", "general_manager", "hrd"]);
-  const parsed = z.object({
-    employeeCode: z.string().trim().max(30).optional(), name: requiredText.max(120), email: z.email(),
-    position: requiredText.max(80), department: requiredText.max(80), gender: z.enum(["male", "female", "unspecified"]), joinedAt: z.iso.date(),
-    birthDate: z.union([z.iso.date(), z.literal("")]).optional(), phone: z.string().trim().max(40).optional(), address: z.string().trim().max(500).optional(),
-    taxNumber: z.string().trim().max(60).optional(), socialSecurityNumber: z.string().trim().max(60).optional(), contractType: z.string().trim().max(60).optional(),
-  }).parse(Object.fromEntries([...form.entries()].filter(([, value]) => typeof value === "string")));
+  // Wajib di Tambah Karyawan: nama, email, tanggal lahir, jenis kelamin, tanggal mulai kerja, jabatan, divisi, tipe kontrak, lokasi absen.
+  const result = z.object({
+    employeeCode: z.string().trim().max(30).optional(),
+    name: mustFill("Nama karyawan wajib diisi.").max(120, "Nama karyawan maksimal 120 karakter."),
+    email: z.email("Email karyawan wajib diisi dengan format yang benar."),
+    position: mustFill("Jabatan karyawan wajib dipilih.").max(80),
+    department: mustFill("Divisi karyawan wajib dipilih.").max(80),
+    gender: z.enum(["male", "female"], "Jenis kelamin karyawan wajib dipilih."),
+    joinedAt: z.iso.date("Tanggal mulai kerja karyawan wajib diisi."),
+    birthDate: z.iso.date("Tanggal lahir karyawan wajib diisi."),
+    phone: z.string().trim().max(40).optional(), address: z.string().trim().max(500).optional(),
+    taxNumber: z.string().trim().max(60).optional(), socialSecurityNumber: z.string().trim().max(60).optional(),
+    contractType: z.enum(["Tetap", "Kontrak", "Magang", "Harian Lepas"], "Tipe kontrak wajib dipilih."),
+    contractEndDate: optionalContractEnd,
+  }).safeParse(Object.fromEntries([...form.entries()].filter(([, value]) => typeof value === "string")));
+  if (!result.success) throw new Error(result.error.issues[0]?.message ?? "Data karyawan belum lengkap.");
+  const parsed = { ...result.data, contractEndDate: contractEndFor(result.data.contractType, result.data.contractEndDate, result.data.joinedAt) };
   // Plan limit on active employees; the form page explains it and links to Langganan.
   if ((await employeeCapacity(context.companyId)).full) redirect("/dashboard/karyawan/tambah?limit=1");
   const emailConflict = await employeeEmailConflict(context.companyId, parsed.email, { createAccount: form.get("createAccount") === "on" });
@@ -179,6 +199,7 @@ export async function updateEmployee(form: FormData) {
     taxNumber: z.string().trim().max(60).optional(),
     socialSecurityNumber: z.string().trim().max(60).optional(),
     contractType: z.string().trim().max(60).optional(),
+    contractEndDate: optionalContractEnd,
     status: z.enum(["active", "inactive"]),
   }).parse(Object.fromEntries([...form.entries()].filter(([, value]) => typeof value === "string")));
   if (parsed.status === "active" && !(await reactivationAllowed(context.companyId, parsed.id))) redirect(`/dashboard/karyawan/${parsed.id}/edit?limit=1`);
@@ -201,6 +222,7 @@ export async function updateEmployee(form: FormData) {
     taxNumber: parsed.taxNumber || null,
     socialSecurityNumber: parsed.socialSecurityNumber || null,
     contractType: parsed.contractType || null,
+    contractEndDate: contractEndFor(parsed.contractType, parsed.contractEndDate, parsed.joinedAt),
     status: parsed.status,
     allAttendanceLocations: locationChoice.all,
   }).where(and(eq(employees.id, parsed.id), eq(employees.companyId, context.companyId)));

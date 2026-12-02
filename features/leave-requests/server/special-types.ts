@@ -55,7 +55,7 @@ async function managerContext(request: Request) {
   return context;
 }
 
-function revalidate() { revalidatePath("/dashboard/pengajuan/izin-cuti"); revalidatePath("/dashboard/karyawan/laporan-cuti"); }
+function revalidate() { revalidatePath("/dashboard/pengajuan/izin-cuti"); revalidatePath("/dashboard/karyawan/laporan-cuti"); revalidatePath("/dashboard/master/aturan-cuti"); }
 
 const toValues = (data: z.infer<typeof specialLeaveTypeSchema>) => ({
   name: data.name, durationDays: data.durationDays ?? null, paid: data.paid,

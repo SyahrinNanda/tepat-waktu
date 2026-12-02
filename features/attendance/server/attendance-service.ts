@@ -434,14 +434,14 @@ export async function recordAttendanceEvent(input: {
       const lockDay = () => tx.select().from(attendances).where(and(eq(attendances.companyId, input.companyId), eq(attendances.employeeId, input.employeeId), eq(attendances.attendanceDate, workDate))).for("update").limit(1);
       let [attendance] = await lockDay();
       if (!attendance) {
-        if (input.action === "check_out") throw new AttendanceError("Check-in harus dicatat sebelum check-out.", 409);
+        if (input.action === "check_out") throw new AttendanceError("Absen masuk harus dicatat sebelum absen pulang.", 409);
         [attendance] = await tx.insert(attendances).values({ companyId: input.companyId, employeeId: input.employeeId, attendanceDate: zoned.date, status: "present" }).onConflictDoNothing().returning();
         // Another request created the row first: wait for its lock, then re-read.
         if (!attendance) [attendance] = await lockDay();
       }
-      if (input.action === "check_in" && attendance.checkIn) throw new AttendanceError("Check-in hari ini sudah tercatat.", 409);
-      if (input.action === "check_out" && attendance.checkOut) throw new AttendanceError("Check-out hari ini sudah tercatat.", 409);
-      if (input.action === "check_out" && !attendance.checkIn) throw new AttendanceError("Check-in harus dicatat sebelum check-out.", 409);
+      if (input.action === "check_in" && attendance.checkIn) throw new AttendanceError("Absen masuk hari ini sudah tercatat.", 409);
+      if (input.action === "check_out" && attendance.checkOut) throw new AttendanceError("Absen pulang hari ini sudah tercatat.", 409);
+      if (input.action === "check_out" && !attendance.checkIn) throw new AttendanceError("Absen masuk harus dicatat sebelum absen pulang.", 409);
 
       let photoAssetId: string | null = null;
       if (input.photo) {
@@ -468,7 +468,7 @@ export async function recordAttendanceEvent(input: {
             if (!shifts.some((shift) => shift.id === input.scheduleId)) throw new AttendanceError("Shift yang dipilih tidak berlaku untuk jabatan Anda hari ini.", 422);
             scheduleId = input.scheduleId;
           } else if (input.source === "self") {
-            throw new AttendanceError("Pilih shift kerja Anda terlebih dahulu sebelum check-in.", 422);
+            throw new AttendanceError("Pilih shift kerja Anda terlebih dahulu sebelum absen masuk.", 422);
           }
         }
       }

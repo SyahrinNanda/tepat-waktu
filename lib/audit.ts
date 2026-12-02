@@ -16,6 +16,7 @@ export const AUDIT_ACTIONS = {
   "plan.create": "Tambah paket",
   "plan.update": "Ubah paket",
   "plan.delete": "Hapus / nonaktifkan paket",
+  "plan.duration_discount": "Ubah diskon durasi langganan",
   "coupon.create": "Buat kupon",
   "coupon.update": "Ubah kupon",
   "coupon.delete": "Hapus kupon",
@@ -28,6 +29,7 @@ export const AUDIT_ACTIONS = {
   "user.deactivate": "Nonaktifkan akun",
   "user.password_reset": "Reset password akun",
   "user.delete": "Hapus akun",
+  "company.delete": "Hapus perusahaan beserta seluruh datanya",
   "deletion_request.process": "Proses permintaan hapus akun",
   "deletion_request.reject": "Tolak permintaan hapus akun",
 } as const;

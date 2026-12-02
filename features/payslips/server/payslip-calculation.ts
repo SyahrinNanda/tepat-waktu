@@ -43,7 +43,6 @@ export type AbsentDeductionMode = "daily_rate" | "fixed" | "none";
 /** A company's payslip rules (see payroll_settings). */
 export type PayrollRules = {
   breakMinutes: number;
-  breakMinWorkMinutes: number;
   lateDeductionMode: LateDeductionMode;
   lateDeductionAmount: number;
   absentDeductionMode: AbsentDeductionMode;
@@ -52,7 +51,7 @@ export type PayrollRules = {
   periodStartDay: number;
 };
 export const DEFAULT_PAYROLL_RULES: PayrollRules = {
-  breakMinutes: 60, breakMinWorkMinutes: 240, lateDeductionMode: "none", lateDeductionAmount: 0, absentDeductionMode: "daily_rate", absentDeductionAmount: 0, periodStartDay: 1,
+  breakMinutes: 60, lateDeductionMode: "none", lateDeductionAmount: 0, absentDeductionMode: "daily_rate", absentDeductionAmount: 0, periodStartDay: 1,
 };
 
 /**
@@ -131,10 +130,9 @@ export function hoursBetween(start: string | null, end: string | null) {
   return minutesBetween(start, end) / 60;
 }
 
-/** Break taken on a worked day: the recorded break, else the company break when the day is long enough. */
+/** Break taken on a worked day: the recorded break, else the company break. */
 export function breakMinutesFor(spanMinutes: number, recorded: number, rules: PayrollRules) {
-  if (recorded > 0) return Math.min(recorded, spanMinutes);
-  return spanMinutes > rules.breakMinWorkMinutes ? Math.min(rules.breakMinutes, spanMinutes) : 0;
+  return Math.min(recorded > 0 ? recorded : rules.breakMinutes, spanMinutes);
 }
 
 /** Paid working minutes of a scheduled day (shift length minus the company break; overnight shifts wrap). */

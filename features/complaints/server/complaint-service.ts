@@ -1,18 +1,29 @@
 import { createHmac } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { employeeComplaints } from "@/db/schema";
 import { requireCompany } from "@/lib/current-company";
 import { categoryKeys, statusKeys, type ComplaintCategory, type ComplaintStatus } from "../config";
 
-/** Only Admin and HRD read complaints. Superadmin (platform staff) never sees complaint content. */
+/**
+ * Admin and HRD handle the company's complaints. Super Admin (platform staff, inside a tenant) may handle
+ * them too, to help an admin who is stuck, but never files a report.
+ */
 export async function complaintContext() {
   const context = await requireCompany();
   const role = context.role === "owner" ? "admin" : context.role;
-  const canHandle = !context.isSuperAdmin && (role === "admin" || role === "hrd");
-  // Super Admin may look into a tenant's complaints (read-only): it never handles or files reports.
-  const canView = canHandle || context.isSuperAdmin;
-  return { ...context, role, canHandle, canView, reporterKey: reporterKey(context.companyId, context.session.user.id) };
+  const canHandle = context.isSuperAdmin || role === "admin" || role === "hrd";
+  return { ...context, role, canHandle, canReport: !context.isSuperAdmin, reporterKey: reporterKey(context.companyId, context.session.user.id) };
+}
+
+/**
+ * New value of processing_started_at for a status change: set the first time the report moves to Ditinjau /
+ * Diproses, kept while it stays there or is closed, cleared when it goes back to Baru.
+ */
+export function processingStartedAtFor(status: ComplaintStatus) {
+  if (status === "new") return null;
+  if (status === "reviewing" || status === "in_progress") return sql`coalesce(${employeeComplaints.processingStartedAt}, now())`;
+  return sql`${employeeComplaints.processingStartedAt}`;
 }
 
 /** One-way key: the reporter can find their own reports; handlers cannot turn it back into a person. */
@@ -45,7 +56,7 @@ export function listCompanyComplaints(companyId: string) {
 
 /** Handlers get the full record; a reporter only gets their own report, without internal notes. */
 export async function getComplaint(id: string, context: Awaited<ReturnType<typeof complaintContext>>) {
-  if (context.canView) {
+  if (context.canHandle) {
     const [row] = await db.select(handlerColumns).from(employeeComplaints).where(and(eq(employeeComplaints.id, id), eq(employeeComplaints.companyId, context.companyId))).limit(1);
     return row ? { ...row, view: "handler" as const } : null;
   }

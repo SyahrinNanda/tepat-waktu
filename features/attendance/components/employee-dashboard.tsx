@@ -244,14 +244,14 @@ export function EmployeeDashboard({ name, date, timezone, initialAttendance, dis
   }
 
   const nextAction = !attendance?.checkIn ? "check_in" : !attendance.checkOut ? "check_out" : null;
-  const actionText = nextAction === "check_out" ? "Check-out sekarang" : "Check-in sekarang";
-  const headline = !attendance?.checkIn ? "Belum check-in" : !attendance.checkOut ? "Belum check-out" : "Kehadiran lengkap";
+  const actionText = nextAction === "check_out" ? "Absen Pulang sekarang" : "Absen Masuk sekarang";
+  const headline = !attendance?.checkIn ? "Belum absen masuk" : !attendance.checkOut ? "Belum absen pulang" : "Kehadiran lengkap";
   const copy = !attendance?.checkIn
     ? "Siapkan kamera dan pastikan Anda berada di area kantor."
     : !attendance.checkOut
-      ? `Check-in tercatat pukul ${attendance.checkIn.slice(0, 5)}. Jangan lupa mencatat jam pulang.`
-      : `Check-in ${attendance.checkIn.slice(0, 5)} · Check-out ${attendance.checkOut.slice(0, 5)}`;
-  const actionLabel = (value: AttendanceAction) => value === "check_in" ? "Check-in" : "Check-out";
+      ? `Masuk tercatat pukul ${attendance.checkIn.slice(0, 5)}. Jangan lupa mencatat jam pulang.`
+      : `Masuk ${attendance.checkIn.slice(0, 5)} · Pulang ${attendance.checkOut.slice(0, 5)}`;
+  const actionLabel = (value: AttendanceAction) => value === "check_in" ? "Masuk" : "Pulang";
   const time = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: timezone }).format(now);
   const historyHref = "/dashboard/presensi/riwayat" as Route;
   const nowTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: timezone }).format(now);
@@ -290,10 +290,10 @@ export function EmployeeDashboard({ name, date, timezone, initialAttendance, dis
     </section>
 
     {display === "full" ? <section className="employee-home-stats">
-      <article><span><CheckCircle2 size={20} /></span><strong>{attendance?.checkIn ? "Hadir" : "Belum"}</strong><h3>Kehadiran hari ini</h3><small>{attendance?.checkIn ? `Masuk pukul ${attendance.checkIn.slice(0, 5)}` : "Silakan lakukan check-in"}</small></article>
+      <article><span><CheckCircle2 size={20} /></span><strong>{attendance?.checkIn ? "Hadir" : "Belum"}</strong><h3>Kehadiran hari ini</h3><small>{attendance?.checkIn ? `Masuk pukul ${attendance.checkIn.slice(0, 5)}` : "Silakan lakukan absen masuk"}</small></article>
       <article><span><Clock3 size={20} /></span><strong>{attendance?.status === "late" ? "Terlambat" : "0"}</strong><h3>Status terlambat</h3><small>{attendance?.status === "late" ? "Tercatat terlambat" : "Tepat waktu"}</small></article>
-      <article><span><LogIn size={20} /></span><strong>{attendance?.checkIn?.slice(0, 5) ?? "—"}</strong><h3>Jam masuk</h3><small>Waktu check-in hari ini</small></article>
-      <article><span><LogOut size={20} /></span><strong>{attendance?.checkOut?.slice(0, 5) ?? "—"}</strong><h3>Jam pulang</h3><small>Waktu check-out hari ini</small></article>
+      <article><span><LogIn size={20} /></span><strong>{attendance?.checkIn?.slice(0, 5) ?? "—"}</strong><h3>Jam masuk</h3><small>Waktu absen masuk hari ini</small></article>
+      <article><span><LogOut size={20} /></span><strong>{attendance?.checkOut?.slice(0, 5) ?? "—"}</strong><h3>Jam pulang</h3><small>Waktu absen pulang hari ini</small></article>
     </section> : null}
 
     {phase !== "ready" ? <div className="camera-backdrop" role="dialog" aria-modal="true" aria-label="Ambil foto kehadiran"><section className="camera-dialog">

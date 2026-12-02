@@ -173,7 +173,7 @@ export function AdminAttendanceModal({
 
                 {/* Sesi Kehadiran & Foto Grid */}
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "4px" }}>
-                  {/* Bagian Masuk (Check-In) */}
+                  {/* Bagian Masuk */}
                   <div
                     style={{
                       border: "1px solid var(--line)",
@@ -183,7 +183,7 @@ export function AdminAttendanceModal({
                     }}
                   >
                     <div style={{ fontWeight: 700, fontSize: "13px", color: "var(--ink)", marginBottom: "12px" }}>
-                      🟢 Sesi Masuk (Check-In)
+                      🟢 Sesi Masuk
                     </div>
 
                     <label className="field">
@@ -199,7 +199,7 @@ export function AdminAttendanceModal({
                     <span className="field-label">Foto Kamera / Bukti Masuk</span>
                     {checkInPreview ? (
                       <div className="photo-preview-wrap">
-                        <img src={checkInPreview} alt="Preview Check-In" className="photo-preview-img" />
+                        <img src={checkInPreview} alt="Preview foto masuk" className="photo-preview-img" />
                         <button
                           type="button"
                           className="photo-remove-btn"
@@ -222,7 +222,7 @@ export function AdminAttendanceModal({
                         />
                         <Camera size={24} style={{ color: "var(--muted)", margin: "0 auto 6px" }} />
                         <div style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--ink)" }}>
-                          Upload Foto Check-In
+                          Upload Foto Masuk
                         </div>
                         <small style={{ color: "var(--muted)", fontSize: "11px" }}>
                           JPG, PNG atau WebP (Maks. 5 MB)
@@ -231,7 +231,7 @@ export function AdminAttendanceModal({
                     )}
                   </div>
 
-                  {/* Bagian Pulang (Check-Out) */}
+                  {/* Bagian Pulang */}
                   <div
                     style={{
                       border: "1px solid var(--line)",
@@ -241,7 +241,7 @@ export function AdminAttendanceModal({
                     }}
                   >
                     <div style={{ fontWeight: 700, fontSize: "13px", color: "var(--ink)", marginBottom: "12px" }}>
-                      🔴 Sesi Pulang (Check-Out)
+                      🔴 Sesi Pulang
                     </div>
 
                     <label className="field">
@@ -257,7 +257,7 @@ export function AdminAttendanceModal({
                     <span className="field-label">Foto Kamera / Bukti Pulang</span>
                     {checkOutPreview ? (
                       <div className="photo-preview-wrap">
-                        <img src={checkOutPreview} alt="Preview Check-Out" className="photo-preview-img" />
+                        <img src={checkOutPreview} alt="Preview foto pulang" className="photo-preview-img" />
                         <button
                           type="button"
                           className="photo-remove-btn"
@@ -280,7 +280,7 @@ export function AdminAttendanceModal({
                         />
                         <Camera size={24} style={{ color: "var(--muted)", margin: "0 auto 6px" }} />
                         <div style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--ink)" }}>
-                          Upload Foto Check-Out
+                          Upload Foto Pulang
                         </div>
                         <small style={{ color: "var(--muted)", fontSize: "11px" }}>
                           JPG, PNG atau WebP (Maks. 5 MB)

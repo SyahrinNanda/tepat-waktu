@@ -25,9 +25,9 @@ export function PayslipDocument({ slip, companyName, mode = "manage", backHref }
   async function toggleLock() {
     const locking = slip.status === "draft";
     const message = locking
-      ? `Kunci slip gaji ${slip.employee.name} untuk ${period}? Angka slip tidak akan berubah lagi.`
-      : `Buka kunci slip ${slip.employee.name}? Slip akan dihitung ulang dari data gaji, kehadiran, dan izin terbaru.`;
-    if (!await confirmAction(message, locking ? "Kunci Slip Gaji" : "Buka Kunci Slip")) return;
+      ? `Terbitkan slip gaji ${slip.employee.name} untuk ${period}? Slip dikunci dan angkanya tidak akan berubah lagi.`
+      : `Revisi slip gaji ${slip.employee.name}? Kunci slip dibuka dan slip dihitung ulang dari data gaji, kehadiran, dan izin terbaru.`;
+    if (!await confirmAction(message, locking ? "Terbitkan Slip Gaji" : "Revisi Slip Gaji")) return;
     setError("");
     start(async () => {
       try {
@@ -42,7 +42,7 @@ export function PayslipDocument({ slip, companyName, mode = "manage", backHref }
     <div className="payslip-actions no-print">
       <Link className="btn btn-outline btn-compact" href={(backHref ?? `/dashboard/karyawan/slip-gaji?year=${slip.year}&month=${slip.month}`) as Route}><ArrowLeft size={15}/> Kembali</Link>
       <span/>
-      {mode === "manage" && <button className="btn btn-outline btn-compact" disabled={pending} onClick={toggleLock}>{slip.status === "final" ? <><LockOpen size={15}/> Buka Kunci</> : <><Lock size={15}/> Kunci Slip</>}</button>}
+      {mode === "manage" && <button className="btn btn-outline btn-compact" disabled={pending} onClick={toggleLock}>{slip.status === "final" ? <><LockOpen size={15}/> Revisi Slip Gaji</> : <><Lock size={15}/> Terbitkan Slip Gaji</>}</button>}
       <button className="btn btn-primary btn-compact" onClick={() => window.print()}><Printer size={15}/> Cetak / PDF</button>
     </div>
     {error && <div className="announcement-inline-error no-print">{error}</div>}
@@ -71,7 +71,7 @@ export function PayslipSheet({ slip, companyName }: { slip: Payslip; companyName
       </section>
       <section className="payslip-doc-attendance">
         <Stat label="Hari kerja" value={`${summary.workingDays} hari`}/>
-        <Stat label="Hadir" value={`${summary.daysWorked} hari`} hint={[summary.lateDays ? `${summary.lateDays}x terlambat${summary.lateMinutes ? ` · ${formatDuration(summary.lateMinutes / 60)}` : ""}` : "", summary.missingCheckouts ? `${summary.missingCheckouts}x lupa check-out` : ""].filter(Boolean).join(" · ") || undefined}/>
+        <Stat label="Hadir" value={`${summary.daysWorked} hari`} hint={[summary.lateDays ? `${summary.lateDays}x terlambat${summary.lateMinutes ? ` · ${formatDuration(summary.lateMinutes / 60)}` : ""}` : "", summary.missingCheckouts ? `${summary.missingCheckouts}x lupa absen pulang` : ""].filter(Boolean).join(" · ") || undefined}/>
         <Stat label="Izin dibayar" value={`${summary.paidLeaveDays} hari`}/>
         <Stat label="Izin tidak dibayar" value={`${summary.unpaidLeaveDays} hari`} warn={summary.unpaidLeaveDays > 0}/>
         <Stat label="Alpa" value={`${summary.absentDays} hari`} warn={summary.absentDays > 0}/>
@@ -86,7 +86,7 @@ export function PayslipSheet({ slip, companyName }: { slip: Payslip; companyName
         {slip.basis === "monthly"
           ? `Hari kerja mengikuti jadwal kerja jabatan. Izin/cuti tidak dibayar dipotong sebesar gaji pokok dibagi jumlah hari kerja periode ini (${range}); alpa dan terlambat dipotong sesuai pengaturan perhitungan gaji perusahaan.`
           : "Upah dihitung dari kehadiran nyata. Izin/cuti dibayar tetap diupah, sedangkan izin tidak dibayar dan alpa tidak diupah."}
-        {" "}Jam kerja sudah dikurangi jam istirahat; hari yang lupa check-out dihitung sampai jam pulang jadwal. Komponen per hari mengikuti hari hadir, dan komponen per jam mengikuti jam kerja.
+        {" "}Jam kerja sudah dikurangi jam istirahat; hari yang lupa absen pulang dihitung sampai jam pulang jadwal. Komponen per hari mengikuti hari hadir, dan komponen per jam mengikuti jam kerja.
       </p>
     </article>
   );

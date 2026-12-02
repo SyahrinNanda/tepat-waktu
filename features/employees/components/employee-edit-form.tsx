@@ -8,9 +8,10 @@ import { updateEmployeeAction } from "@/features/workforce/server/actions";
 import { useEmployeeSave } from "@/features/employees/components/use-employee-save";
 import { setEmployeePassword, type EmployeePasswordState } from "@/features/employees/server/password-actions";
 import { AttendanceLocationPicker, type LocationOption } from "@/features/employees/components/attendance-location-picker";
+import { ContractTypeFields } from "@/features/employees/components/contract-type-fields";
 
 type Option = { id: string; name: string };
-type Employee = { id: string; name: string; employeeCode: string; email: string; phone: string | null; address: string | null; taxNumber: string | null; socialSecurityNumber: string | null; birthDate: string | null; joinedAt: string; gender: "male" | "female" | "unspecified"; position: string; department: string; contractType: string | null; allAttendanceLocations: boolean; status: "active" | "inactive" };
+type Employee = { id: string; name: string; employeeCode: string; email: string; phone: string | null; address: string | null; taxNumber: string | null; socialSecurityNumber: string | null; birthDate: string | null; joinedAt: string; gender: "male" | "female" | "unspecified"; position: string; department: string; contractType: string | null; contractEndDate: string | null; allAttendanceLocations: boolean; status: "active" | "inactive" };
 type Documents = Partial<Record<"profile_photo" | "selfie" | "identity_card" | "certificate", string>>;
 export type EmployeeAccountState = "active" | "pending" | "expired" | "none";
 type Tab = "detail" | "password";
@@ -58,7 +59,7 @@ function DetailForm({ employee, positions, divisions, documents, locations, sele
       <Field label="Tanggal Mulai Kerja Karyawan"><input name="joinedAt" type="date" defaultValue={employee.joinedAt} required/></Field>
       <Field label="Jabatan Karyawan"><select name="position" defaultValue={employee.position} required>{!positions.some((x) => x.name === employee.position) && <option value={employee.position}>{employee.position}</option>}{positions.map((item) => <option value={item.name} key={item.id}>{item.name}</option>)}</select></Field>
       <Field label="Divisi Karyawan"><select name="department" defaultValue={employee.department} required>{!divisions.some((x) => x.name === employee.department) && <option value={employee.department}>{employee.department}</option>}{divisions.map((item) => <option value={item.name} key={item.id}>{item.name}</option>)}</select></Field>
-      <Field label="Tipe Kontrak"><select name="contractType" defaultValue={employee.contractType ?? ""}><option value="">Pilih tipe kontrak</option><option value="Tetap">Tetap</option><option value="Kontrak">Kontrak</option><option value="Magang">Magang</option><option value="Harian Lepas">Harian Lepas</option></select></Field>
+      <ContractTypeFields defaultType={employee.contractType ?? ""} defaultEndDate={employee.contractEndDate ?? ""}/>
       <AttendanceLocationPicker locations={locations} defaultAll={employee.allAttendanceLocations} defaultSelected={selectedLocationIds}/>
     </div></div>
     <div className="employee-edit-actions"><Link className="btn btn-outline" href="/dashboard/karyawan">Batalkan</Link><SubmitButton pendingLabel="Menyimpan..." pending={pending}><Save size={15}/> Simpan</SubmitButton></div>

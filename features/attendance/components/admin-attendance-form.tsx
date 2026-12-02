@@ -33,7 +33,7 @@ export function AdminAttendanceForm({ employees, superadmin = false }: { employe
       const response = await fetch("/api/attendance/admin", { method: "POST", body: source });
       const body = await response.json() as { message?: string; action?: string; time?: string };
       if (!response.ok) throw new Error(body.message || "Kehadiran belum dapat disimpan.");
-      setMessage({ type: "success", text: `${body.action === "check_in" ? "Check-in" : "Check-out"} berhasil dicatat pada ${body.time?.slice(0, 5)}.` });
+      setMessage({ type: "success", text: `${body.action === "check_in" ? "Absen masuk" : "Absen pulang"} berhasil dicatat pada ${body.time?.slice(0, 5)}.` });
       formElement.reset();
       if (superadmin) setCompanyId("");
       router.refresh();
@@ -50,7 +50,7 @@ export function AdminAttendanceForm({ employees, superadmin = false }: { employe
     <form onSubmit={submit} className="form-grid">
       {superadmin ? <Field label="Perusahaan"><select className="input" value={companyId} onChange={(event) => setCompanyId(event.target.value)} required><option value="">Pilih perusahaan</option>{companies.map(([id, name]) => <option value={id} key={id}>{name}</option>)}</select></Field> : null}
       <Field label="Karyawan"><select className="input" name="employeeId" required disabled={!visibleEmployees.length}><option value="">Pilih karyawan</option>{visibleEmployees.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}</select></Field>
-      <Field label="Aksi"><select className="input" name="action" defaultValue="check_in"><option value="check_in">Check-in</option><option value="check_out">Check-out</option></select></Field>
+      <Field label="Aksi"><select className="input" name="action" defaultValue="check_in"><option value="check_in">Masuk</option><option value="check_out">Pulang</option></select></Field>
       <Field label="Waktu kejadian"><input className="input" name="occurredAt" type="datetime-local" defaultValue={currentLocalTime()} required /></Field>
       <Field label="Alasan / catatan audit"><input className="input" name="note" minLength={3} maxLength={500} placeholder="Contoh: koreksi karena perangkat karyawan bermasalah" required /></Field>
       <div className="full action-row"><button className="btn btn-primary" disabled={loading || !visibleEmployees.length}>{loading ? <LoaderCircle className="spin" size={16} /> : <ClipboardCheck size={16} />}{loading ? "Menyimpan…" : "Simpan Kehadiran"}</button></div>

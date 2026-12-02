@@ -8,7 +8,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { employeeComplaints } from "@/db/schema";
 import { categoryKeys, statusKeys } from "../config";
-import { complaintContext } from "./complaint-service";
+import { complaintContext, processingStartedAtFor } from "./complaint-service";
 
 const optionalText = (max: number) => z.string().trim().max(max).transform((value) => value || null);
 
@@ -60,9 +60,9 @@ export async function updateComplaint(input: z.input<typeof updateSchema>) {
   const parsed = updateSchema.safeParse(input);
   if (!parsed.success) return { ok: false as const, error: "Data tindak lanjut tidak valid." };
   const context = await complaintContext();
-  if (!context.canHandle) return { ok: false as const, error: "Hanya Admin dan HRD yang dapat menangani laporan." };
+  if (!context.canHandle) return { ok: false as const, error: "Hanya Admin, HRD, dan Super Admin yang dapat menangani laporan." };
   const { id, ...data } = parsed.data;
-  const [row] = await db.update(employeeComplaints).set({ ...data, handledBy: context.session.user.id, handledAt: new Date(), updatedAt: new Date() })
+  const [row] = await db.update(employeeComplaints).set({ ...data, processingStartedAt: processingStartedAtFor(data.status), handledBy: context.session.user.id, handledAt: new Date(), updatedAt: new Date() })
     .where(and(eq(employeeComplaints.id, id), eq(employeeComplaints.companyId, context.companyId))).returning({ id: employeeComplaints.id });
   if (!row) return { ok: false as const, error: "Laporan tidak ditemukan." };
   revalidatePath("/dashboard/karyawan/keluhan");

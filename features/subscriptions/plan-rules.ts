@@ -51,8 +51,11 @@ export const PAYMENT_LABELS: Record<string, string> = {
   manual: "Manual (superadmin)",
 };
 
-/** Methods the company admin can pay with through Midtrans, in display order. */
-export const ONLINE_PAYMENT_METHODS = ["bank_transfer", "qris", "gopay", "shopeepay", "credit_card", "indomaret", "alfamart", "akulaku"] as const;
+/**
+ * Methods the company admin can pay with through Midtrans, in display order. ShopeePay, card,
+ * Indomaret, Alfamart and Akulaku are no longer offered; their labels and fees stay above for past orders.
+ */
+export const ONLINE_PAYMENT_METHODS = ["bank_transfer", "qris", "gopay"] as const;
 export type OnlinePaymentMethod = typeof ONLINE_PAYMENT_METHODS[number];
 
 /** Adds 11% PPN (integer math, rounded up) to a fee the contract lists "tidak termasuk PPN". */

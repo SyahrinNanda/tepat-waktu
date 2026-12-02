@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { AlertTriangle, ArrowLeft, CalendarRange, Save } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarRange, Info, Save } from "lucide-react";
 import { savePayrollRulesAction } from "@/features/payslips/server/actions";
 import type { PayrollRules } from "@/features/payslips/server/payslip-calculation";
-import { addDays, formatPeriodRange, MAX_PERIOD_START_DAY, nextPeriodName, payrollPeriod, periodContaining, periodLabel, periodTransition } from "@/features/payslips/payroll-period";
+import { addDays, formatPeriodRange, MAX_PERIOD_START_DAY, namedByCutoff, nextPeriodName, payrollPeriod, periodContaining, periodLabel, periodTransition } from "@/features/payslips/payroll-period";
 
 const rupiah = (value: number) => `Rp ${new Intl.NumberFormat("id-ID").format(value)}`;
 
@@ -17,6 +17,19 @@ const shortDate = (value: string) => new Intl.DateTimeFormat("id-ID", { day: "nu
 export function PayrollRulesForm({ initial, latestFinal, today }: { initial: PayrollRules; latestFinal: LatestFinal; today: string }) {
   const router = useRouter();
   const [rules, setRules] = useState(initial);
+  // Explanation for cut-off 28/29/30 (start day 29-31), with the coming February and March as the example.
+  function cutoffHint(startDay: number, date: string) {
+    const cutoff = startDay - 1;
+    const year = Number(date.slice(0, 4)) + (Number(date.slice(5, 7)) > 2 ? 1 : 0);
+    const examples = [2, 3].map((month) => { const range = payrollPeriod(year, month, startDay); return { label: periodLabel(year, month), range: formatPeriodRange(range.start, range.end) }; });
+    const lines = [
+      `Cut-off setiap tanggal ${cutoff}, periode baru dimulai tanggal ${startDay}.`,
+      cutoff > 28 ? `Bulan tanpa tanggal ${cutoff} (mis. Februari): cut-off di tanggal terakhir bulan itu.` : "",
+      `Bulan tanpa tanggal ${startDay}: periode baru dimulai tanggal 1 bulan berikutnya.`,
+      "Nama periode mengikuti bulan cut-off.",
+    ].filter(Boolean);
+    return { lines, examples };
+  }
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const set = <K extends keyof PayrollRules>(key: K, value: PayrollRules[K]) => { setRules((current) => ({ ...current, [key]: value })); setMessage(null); };
@@ -46,11 +59,11 @@ export function PayrollRulesForm({ initial, latestFinal, today }: { initial: Pay
     <form className="module-card payroll-rules" onSubmit={save}>
       <section>
         <h2>Periode Penggajian</h2>
-        <p>Tanggal mulai setiap periode slip gaji. Nama periode mengikuti bulan tanggal mulai.</p>
+        <p>Tanggal mulai setiap periode slip gaji; periode ditutup (cut-off) sehari sebelumnya.</p>
         <div className="payroll-rules-grid">
           <label className="employee-field">Periode dimulai tanggal
             <select value={rules.periodStartDay} onChange={(event) => set("periodStartDay", Number(event.target.value))}>
-              {Array.from({ length: MAX_PERIOD_START_DAY }, (_, index) => index + 1).map((day) => <option key={day} value={day}>{day === 1 ? "Tanggal 1 (default)" : `Tanggal ${day}`}</option>)}
+              {Array.from({ length: MAX_PERIOD_START_DAY }, (_, index) => index + 1).map((day) => <option key={day} value={day}>{day === 1 ? "Tanggal 1 (default, bulan kalender)" : `Tanggal ${day} · cut-off tanggal ${day - 1}`}</option>)}
             </select>
           </label>
           <div className="payroll-period-preview">
@@ -58,6 +71,14 @@ export function PayrollRulesForm({ initial, latestFinal, today }: { initial: Pay
             <div>{preview.map((item, index) => <span key={item.label}><small>{index === 0 ? "Periode berjalan" : "Periode berikutnya"}</small><strong>{item.label}</strong><em>{item.range}</em></span>)}</div>
           </div>
         </div>
+        {(() => {
+          const hint = namedByCutoff(rules.periodStartDay) ? cutoffHint(rules.periodStartDay, today)
+            : { lines: [rules.periodStartDay === 1 ? "Satu periode = satu bulan kalender." : `Cut-off setiap tanggal ${rules.periodStartDay - 1}. Nama periode mengikuti bulan tanggal mulai.`], examples: [] };
+          return <div className="payroll-period-hint"><Info size={15}/><div>
+            {hint.lines.length > 1 ? <ul>{hint.lines.map((line) => <li key={line}>{line}</li>)}</ul> : <p>{hint.lines[0]}</p>}
+            {hint.examples.length > 0 && <div className="payroll-period-examples"><small>Contoh</small>{hint.examples.map((item) => <span key={item.label}><strong>{item.label}</strong>{item.range}</span>)}</div>}
+          </div></div>;
+        })()}
         {transition && <div className="payroll-period-warning" role="alert"><AlertTriangle size={16}/><span>
           {transition.kind === "overlap"
             ? <>Tanggal <strong>{shortDate(transition.from)} – {shortDate(transition.to)}</strong> sudah masuk slip terkunci <strong>{transition.finalLabel}</strong>, dan akan terhitung lagi di slip <strong>{transition.nextLabel}</strong> ({transition.nextRange}). Periksa lembur dan potongan di tanggal tersebut agar tidak dibayar atau dipotong dua kali.</>
@@ -67,16 +88,13 @@ export function PayrollRulesForm({ initial, latestFinal, today }: { initial: Pay
 
       <section>
         <h2>Jam Istirahat</h2>
-        <p>Jam kerja di slip gaji = jam check-out − jam check-in − istirahat. Bila karyawan tidak mencatat istirahat, durasi di bawah ini yang dipotong.</p>
+        <p>Jam kerja di slip gaji = jam pulang − jam masuk − istirahat. Bila karyawan tidak mencatat istirahat, durasi di bawah ini yang dipotong.</p>
         <div className="payroll-rules-grid">
           <label className="employee-field">Durasi istirahat per hari (menit)
             <input inputMode="numeric" value={rules.breakMinutes} onChange={(event) => set("breakMinutes", num(event.target.value))}/>
           </label>
-          <label className="employee-field">Potong istirahat bila bekerja lebih dari (menit)
-            <input inputMode="numeric" value={rules.breakMinWorkMinutes} onChange={(event) => set("breakMinWorkMinutes", num(event.target.value))}/>
-          </label>
         </div>
-        <small>Contoh: masuk 08:00, pulang 17:00, istirahat {rules.breakMinutes} menit → jam kerja {formatMinutes(Math.max(0, 540 - (540 > rules.breakMinWorkMinutes ? rules.breakMinutes : 0)))}. Isi 0 bila istirahat dibayar / tidak dipotong.</small>
+        <small>Contoh: masuk 08:00, pulang 17:00, istirahat {rules.breakMinutes} menit → jam kerja {formatMinutes(Math.max(0, 540 - rules.breakMinutes))}. Isi 0 bila istirahat dibayar / tidak dipotong.</small>
       </section>
 
       <section>
@@ -100,7 +118,7 @@ export function PayrollRulesForm({ initial, latestFinal, today }: { initial: Pay
 
       <section>
         <h2>Potongan Alpa</h2>
-        <p>Alpa = hari kerja menurut jadwal jabatan yang sudah lewat tanpa check-in dan tanpa izin/cuti yang disetujui, atau ditandai Alpa oleh admin.</p>
+        <p>Alpa = hari kerja menurut jadwal jabatan yang sudah lewat tanpa absen masuk dan tanpa izin/cuti yang disetujui, atau ditandai Alpa oleh admin.</p>
         <div className="payroll-rules-grid">
           <label className="employee-field">Cara potong
             <select value={rules.absentDeductionMode} onChange={(event) => set("absentDeductionMode", event.target.value as PayrollRules["absentDeductionMode"])}>

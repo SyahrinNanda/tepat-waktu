@@ -90,7 +90,7 @@ function PositionForm({ editing, shifts, busy, error, onCancel, onSubmit, onErro
         selected={selected} onChange={change} placeholder="Pilih Jadwal Kerja" searchPlaceholder="Cari jadwal kerja..."
         emptyText="Belum ada jadwal kerja. Tambahkan di Master Data → Jadwal Kerja."
         badge={(_value, index) => index === 0 ? <em className="multi-select-badge">Utama</em> : null}/>
-      {selected.length > 1 && <p className="position-shift-hint">Saat mencatat kehadiran, karyawan memakai jadwal yang jam masuknya paling dekat dengan waktu check-in. Jadwal “Utama” (dipilih pertama) dipakai untuk lembur dan slip gaji.</p>}
+      {selected.length > 1 && <p className="position-shift-hint">Saat mencatat kehadiran, karyawan memakai jadwal yang jam masuknya paling dekat dengan waktu absen masuk. Jadwal “Utama” (dipilih pertama) dipakai untuk lembur dan slip gaji.</p>}
     </div>
     <label className="drawer-switch"><span>Status aktif</span><input name="active" type="checkbox" defaultChecked={editing?.active ?? true}/></label>
     {error && <div className="announcement-inline-error">{error}</div>}

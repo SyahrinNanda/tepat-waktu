@@ -3,6 +3,8 @@ import { db } from "@/db";
 import { companies, companyMembers, couponRedemptions, registrationRequests, subscriptionOrders, subscriptionPlans, user } from "@/db/schema";
 import { DURATION_OPTIONS, periodEnd, trialPeriod } from "@/features/subscriptions/plan-rules";
 import { evaluateCoupon, normalizeCouponCode } from "@/features/subscriptions/server/coupons";
+import { quotePackage } from "@/features/subscriptions/duration-discount";
+import { loadDurationDiscounts } from "@/features/subscriptions/server/duration-discounts";
 
 export const REGISTRATION_INDUSTRIES = ["Teknologi", "Pemerintahan", "F&B", "Jasa", "Media", "Lainnya"] as const;
 
@@ -41,7 +43,8 @@ export async function provisionRegistration(userId: string): Promise<{ created: 
     const now = new Date();
     const isFree = plan.monthlyPrice === 0;
     const period = isFree ? trialPeriod(plan) : { durationMonths: request.durationMonths, durationDays: 0 };
-    const subtotal = plan.monthlyPrice * period.durationMonths;
+    // Registration only offers catalog plans, so the duration discount always applies to a paid one.
+    const quote = quotePackage({ monthlyPrice: plan.monthlyPrice, months: period.durationMonths, discountable: !plan.companyId, discounts: await loadDurationDiscounts(tx) });
     const invoiceNumber = () => `REG-${now.toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
     const [company] = await tx.insert(companies).values({ name: request.companyName, email: account.email, industry: request.industry, plan: isFree || !freePlan ? plan.code : freePlan.code }).returning({ id: companies.id });
@@ -50,10 +53,10 @@ export async function provisionRegistration(userId: string): Promise<{ created: 
     // Coupon re-checked under a row lock. If it became invalid since the preview (quota used up,
     // expired), registration still succeeds and the invoice is created at full price.
     const coupon = !isFree && request.couponCode
-      ? await evaluateCoupon({ code: request.couponCode, companyId: company.id, planCode: plan.code, durationMonths: period.durationMonths, subtotal }, { executor: tx, lock: true, now })
+      ? await evaluateCoupon({ code: request.couponCode, companyId: company.id, planCode: plan.code, durationMonths: period.durationMonths, subtotal: quote.price }, { executor: tx, lock: true, now })
       : null;
-    const discountAmount = coupon?.ok ? coupon.discount : 0;
-    const amount = subtotal - discountAmount;
+    const couponDiscount = coupon?.ok ? coupon.discount : 0;
+    const amount = quote.price - couponDiscount;
     // Paid plan fully covered by a coupon: active right away, no trial or payment needed.
     const activeNow = isFree || amount === 0;
 
@@ -63,10 +66,11 @@ export async function provisionRegistration(userId: string): Promise<{ created: 
     }
     const [order] = await tx.insert(subscriptionOrders).values({
       companyId: company.id, planId: plan.id, invoiceNumber: invoiceNumber(), transactionType: "new", ...period,
-      subtotal, discountAmount, couponCode: coupon?.ok ? coupon.code : null, amount,
+      subtotal: quote.subtotal, discountAmount: quote.durationDiscount + couponDiscount, durationDiscountPercent: quote.durationPercent, durationDiscount: quote.durationDiscount,
+      couponCode: coupon?.ok ? coupon.code : null, amount,
       status: activeNow ? "active" : "pending", startedAt: activeNow ? now : null, endsAt: activeNow ? periodEnd(now, period) : null, requestedBy: userId,
     }).returning({ id: subscriptionOrders.id });
-    if (coupon?.ok) await tx.insert(couponRedemptions).values({ couponId: coupon.couponId, companyId: company.id, orderId: order.id, discountAmount });
+    if (coupon?.ok) await tx.insert(couponRedemptions).values({ couponId: coupon.couponId, companyId: company.id, orderId: order.id, discountAmount: couponDiscount });
     if (!isFree && activeNow) await tx.update(companies).set({ plan: plan.code, updatedAt: now }).where(eq(companies.id, company.id));
     await tx.delete(registrationRequests).where(eq(registrationRequests.userId, userId));
     return { created: true };

@@ -53,11 +53,11 @@ async function main() {
   let s = await night.status("2026-11-24", "00:30");
   check(s.nextAction === "check_out", "00:30: shift malam yang belum pulang masih menunggu check-out", String(s.nextAction));
   s = await night.status("2026-11-24", "01:05");
-  check(s.nextAction === "check_out" && s.attendance?.checkIn?.startsWith("18:55") === true, "01:05: tombol yang tersedia Check-out, bukan Check-in", JSON.stringify({ next: s.nextAction, in: s.attendance?.checkIn }));
+  check(s.nextAction === "check_out" && s.attendance?.checkIn?.startsWith("18:55") === true, "01:05: tombol yang tersedia Pulang, bukan Masuk", JSON.stringify({ next: s.nextAction, in: s.attendance?.checkIn }));
   let failure = "";
   const out = await night.act("check_out", "2026-11-24", "01:05").catch((error: Error) => { failure = error.message; return null; });
   const first = await night.row("2026-11-23");
-  check(out?.date === "2026-11-23" && first?.checkOut?.startsWith("01:05") === true, "Check-out 01:05 menutup kehadiran tanggal 23", failure || JSON.stringify(first));
+  check(out?.date === "2026-11-23" && first?.checkOut?.startsWith("01:05") === true, "Pulang 01:05 menutup kehadiran tanggal 23", failure || JSON.stringify(first));
   check(!(await night.row("2026-11-24")), "Tidak ada kehadiran baru yang terbuka di tanggal 24");
   const [report] = await fetchMonthlyAttendanceSummary({ companyId: company.id, year: 2026, month: 11, query: "ZZ-ON-Malam" });
   check(report?.jamAktualMinutes === 310 && report.jamKerjaMinutes === 300 && report.terlambatMinutes === 0 && report.lemburMinutes === 5, "Laporan Bulanan: 18:55-01:05 = 5 jam 10 menit kerja aktual, jadwal 5 jam, lembur 5 menit", JSON.stringify({ aktual: report?.jamAktualMinutes, jadwal: report?.jamKerjaMinutes, telat: report?.terlambatMinutes, lembur: report?.lemburMinutes, awal: report?.pulangAwalMinutes }));
@@ -73,16 +73,16 @@ async function main() {
   const home = await currentAttendance({ companyId: company.id, employeeId: night.employee.id, timezone: tz, now: at(tz, "2026-11-25", "01:10") });
   check(home?.checkIn?.startsWith("19:00") === true && !home.checkOut, "Beranda 01:10: kartu absen menampilkan shift malam yang menunggu check-out", JSON.stringify(home));
   s = await night.status("2026-11-25", "07:30");
-  check(s.nextAction === "check_in" && !s.attendance, "07:30 (lewat 6 jam): kembali ke Check-in hari baru", String(s.nextAction));
+  check(s.nextAction === "check_in" && !s.attendance, "07:30 (lewat 6 jam): kembali ke absen Masuk hari baru", String(s.nextAction));
 
   // A day shift is not affected: a forgotten check-out stays on its own day.
   const day = await setup("Pagi", "08:00:00", "17:00:00");
   await day.act("check_in", "2026-11-23", "08:00");
   s = await day.status("2026-11-24", "00:30");
-  check(s.nextAction === "check_in" && !s.attendance, "Shift pagi lupa check-out: lewat tengah malam tetap Check-in baru", String(s.nextAction));
+  check(s.nextAction === "check_in" && !s.attendance, "Shift pagi lupa absen pulang: lewat tengah malam tetap absen Masuk baru", String(s.nextAction));
   failure = "";
   await day.act("check_out", "2026-11-24", "00:30").catch((error: Error) => { failure = error.message; });
-  check(/Check-in harus dicatat/.test(failure), "Shift pagi: check-out lewat tengah malam tidak menutup hari kemarin", failure);
+  check(/Absen masuk harus dicatat/.test(failure), "Shift pagi: check-out lewat tengah malam tidak menutup hari kemarin", failure);
 
   for (const item of [night, day]) {
     await db.delete(attendanceEvents).where(eq(attendanceEvents.employeeId, item.employee.id));

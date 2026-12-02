@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { syncContractExpiryNotices } from "@/features/employees/server/contract-expiry";
 import { runSubscriptionReminders } from "./reminders";
 
 /** For an external scheduler: `Authorization: Bearer $CRON_SECRET`. Disabled when CRON_SECRET is unset. */
@@ -12,7 +13,9 @@ function authorized(request: Request) {
 
 async function handle(request: Request) {
   if (!authorized(request)) return Response.json({ error: "Tidak diizinkan." }, { status: 401 });
-  return Response.json(await runSubscriptionReminders());
+  const result = await runSubscriptionReminders();
+  const contracts = await syncContractExpiryNotices().catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
+  return Response.json({ ...result, contracts });
 }
 
 export const GET = handle;

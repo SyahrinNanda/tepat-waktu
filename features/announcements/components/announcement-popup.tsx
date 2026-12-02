@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Megaphone, X } from "lucide-react";
 import type { PopupAnnouncement } from "@/features/announcements/server/popup";
+import { LinkifiedText } from "@/components/linkified-text";
 
 // "Jangan tampilkan lagi": hidden for good on this browser (until the admin edits the text).
 const hiddenKey = (item: PopupAnnouncement) => `tepatwaktu:company-announcement:${item.id}:${item.version}`;
@@ -53,7 +54,7 @@ export function AnnouncementPopup({ items, loginKey }: { items: PopupAnnouncemen
       <div className="announcement-popup-body">
         <h2 id="announcement-popup-title">{item.title}</h2>
         <small>{date}</small>
-        <p>{item.content}</p>
+        <p><LinkifiedText text={item.content}/></p>
       </div>
       <footer>
         <label className="announcement-popup-check"><input type="checkbox" checked={dontShow} onChange={(event) => setDontShow(event.target.checked)} />Jangan tampilkan lagi</label>

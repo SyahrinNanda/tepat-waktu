@@ -7,15 +7,19 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Download, PackageCheck, X } from "lucide-react";
 import { cancelSubscription, checkPayment, previewCoupon, requestPayment, requestSubscription, type ActionState, type PaymentState } from "./actions";
 import { CouponField } from "@/features/subscriptions/components/coupon-field";
-import { durationLabel, ONLINE_PAYMENT_METHODS, PAYMENT_LABELS, paymentAdminFee } from "@/features/subscriptions/plan-rules";
+import { DURATION_OPTIONS, durationLabel, ONLINE_PAYMENT_METHODS, PAYMENT_LABELS, paymentAdminFee } from "@/features/subscriptions/plan-rules";
+import { durationOptionLabel, invoiceDiscountLines, quotePackage, type DurationDiscounts } from "@/features/subscriptions/duration-discount";
+import { PackagePriceSummary } from "@/features/subscriptions/components/package-price-summary";
 
-type Plan = { id: string; code: string; name: string; monthlyPrice: number; maxEmployees: number; description: string };
+type Plan = { id: string; code: string; name: string; monthlyPrice: number; maxEmployees: number; description: string; companyId: string | null };
 type Order = {
   id: string;
   invoiceNumber: string;
   amount: number;
   subtotal: number;
   discountAmount: number;
+  durationDiscount: number;
+  durationDiscountPercent: number;
   couponCode: string | null;
   adminFee: number;
   status: string;
@@ -51,10 +55,13 @@ function loadSnap(config: NonNullable<MidtransPublic>) {
 const money = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 const dateTime = (value: string, timeZone?: string) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: resolveTimeZone(timeZone) }).format(new Date(value));
 
-function DurationModal({ plan, mode, onClose }: { plan: Plan; mode: "renewal" | "upgrade"; onClose: () => void }) {
+function DurationModal({ plan, mode, discounts, onClose }: { plan: Plan; mode: "renewal" | "upgrade"; discounts: DurationDiscounts; onClose: () => void }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(requestSubscription, idle);
   const [months, setMonths] = useState<number | null>(null);
+  // A negotiated custom plan keeps its price; catalog plans get the duration discount.
+  const quoteFor = (value: number) => quotePackage({ monthlyPrice: plan.monthlyPrice, months: value, discountable: !plan.companyId, discounts });
+  const quote = months ? quoteFor(months) : null;
 
   useEffect(() => {
     if (state.status === "success" && state.orderId) router.push(`/dashboard/langganan?invoice=${state.orderId}`);
@@ -66,9 +73,10 @@ function DurationModal({ plan, mode, onClose }: { plan: Plan; mode: "renewal" | 
       <form action={action}>
         <div className="subscription-dialog-body">
           <p>Pilih Durasi Masa Aktif {mode === "renewal" ? "Perpanjangan" : "Upgrade"} Paket Perusahaan</p>
-          <label><span>(Pilih Bulan Masa Aktif)</span><select name="durationMonths" defaultValue="" required onChange={(event) => setMonths(Number(event.target.value) || null)}><option value="" disabled>Pilih Bulan</option><option value="1">1 Bulan</option><option value="3">3 Bulan</option><option value="6">6 Bulan</option><option value="8">8 Bulan</option><option value="12">12 Bulan</option></select></label>
+          <label><span>(Pilih Bulan Masa Aktif)</span><select name="durationMonths" defaultValue="" required onChange={(event) => setMonths(Number(event.target.value) || null)}><option value="" disabled>Pilih Bulan</option>{DURATION_OPTIONS.map((value) => <option key={value} value={value}>{durationOptionLabel(value, quoteFor(value).durationPercent)}</option>)}</select></label>
+          {months && quote && plan.monthlyPrice > 0 && <PackagePriceSummary months={months} quote={quote} />}
           <input type="hidden" name="planId" value={plan.id} />
-          {plan.monthlyPrice > 0 && <CouponField planId={plan.id} durationMonths={months} subtotal={plan.monthlyPrice * (months ?? 1)} preview={previewCoupon} />}
+          {plan.monthlyPrice > 0 && <CouponField planId={plan.id} durationMonths={months} subtotal={quote?.price ?? plan.monthlyPrice} preview={previewCoupon} />}
           {state.status === "error" && <p className="subscription-form-error" role="alert">{state.message}</p>}
           <button className="subscription-blue-button" type="submit" disabled={pending}>{pending ? "MEMPROSES..." : mode === "renewal" ? "PERPANJANG PAKET" : "UPGRADE PAKET"}</button>
         </div>
@@ -93,7 +101,7 @@ function CancelModal({ onClose }: { onClose: () => void }) {
 
 function InvoiceModal({ order, companyName, timezone, midtrans, onClose }: { order: Order; companyName: string; timezone?: string; midtrans: MidtransPublic; onClose: () => void }) {
   const router = useRouter();
-  const [method, setMethod] = useState(order.paymentMethod && order.paymentMethod !== "manual" ? order.paymentMethod : "");
+  const [method, setMethod] = useState<string>((ONLINE_PAYMENT_METHODS as readonly string[]).includes(order.paymentMethod ?? "") ? order.paymentMethod! : "");
   const [state, action, pending] = useActionState(requestPayment, idlePayment);
   const [notice, setNotice] = useState("");
   const handledToken = useRef<string | null>(null);
@@ -145,7 +153,7 @@ function InvoiceModal({ order, companyName, timezone, midtrans, onClose }: { ord
           <div className="invoice-paper-lines">
             <div className="invoice-line head"><span>Ringkasan biaya</span><span>Harga</span></div>
             <div className="invoice-line"><span>Paket {order.planName} ({durationLabel(order)})</span><span>{money(order.subtotal)}</span></div>
-            <div className="invoice-line"><span>{order.couponCode ? `Diskon kupon ${order.couponCode}` : "Diskon"}</span><span>− {money(order.discountAmount)}</span></div>
+            {invoiceDiscountLines(order).map((line) => <div className="invoice-line" key={line.label}><span>{line.label}</span><span>− {money(line.amount)}</span></div>)}
             <div className="invoice-line"><span>Biaya admin</span><span>{money(adminFee)}</span></div>
             <div className="invoice-line total"><span>Total</span><strong>{money(total)}</strong></div>
           </div>
@@ -172,7 +180,7 @@ function InvoiceModal({ order, companyName, timezone, midtrans, onClose }: { ord
   </div>;
 }
 
-export function SubscriptionManager({ companyName, timezone, currentPlan, recommendedPlan, employeeCount, expiresAt, orders, canManage, initialInvoiceId, midtrans }: { companyName: string; timezone?: string; currentPlan: Plan; recommendedPlan: Plan | null; employeeCount: number; expiresAt: string | null; orders: Order[]; canManage: boolean; initialInvoiceId?: string; midtrans: MidtransPublic }) {
+export function SubscriptionManager({ companyName, timezone, currentPlan, recommendedPlan, employeeCount, expiresAt, orders, canManage, initialInvoiceId, midtrans, durationDiscounts }: { companyName: string; timezone?: string; currentPlan: Plan; recommendedPlan: Plan | null; employeeCount: number; expiresAt: string | null; orders: Order[]; canManage: boolean; initialInvoiceId?: string; midtrans: MidtransPublic; durationDiscounts: DurationDiscounts }) {
   const router = useRouter();
   const [modal, setModal] = useState<"renewal" | "upgrade" | "cancel" | null>(null);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
@@ -196,8 +204,8 @@ export function SubscriptionManager({ companyName, timezone, currentPlan, recomm
       </section>
     </div>
     <section className="subscription-history-card"><div className="table-scroll"><table><thead><tr><th>#</th><th>Hari/Tanggal</th><th>No. Invoice</th><th>Paket</th><th>Tagihan</th><th>Status</th><th><span className="sr-only">Aksi</span></th></tr></thead><tbody>{orders.map((order, index) => <tr key={order.id}><td>{index + 1}</td><td>{dateTime(order.createdAt, timezone)}</td><td>{order.invoiceNumber}</td><td>Paket {order.planName}</td><td>{money(order.amount)}</td><td><span className={`subscription-table-status ${order.status}`}>{order.status === "active" ? "Lunas" : order.status === "rejected" ? "Ditolak" : order.status === "cancelled" ? "Dibatalkan" : "Menunggu Pembayaran"}</span></td><td><button type="button" className={order.status === "pending" ? "pay" : "detail"} onClick={() => setSelectedInvoiceId(order.id)}>{order.status === "pending" ? "BAYAR" : "Detail"}</button></td></tr>)}</tbody></table>{orders.length === 0 && <div className="empty-state">Belum ada riwayat invoice.</div>}</div></section>
-    {modal === "renewal" && <DurationModal plan={currentPlan} mode="renewal" onClose={() => setModal(null)} />}
-    {modal === "upgrade" && recommendedPlan && <DurationModal plan={recommendedPlan} mode="upgrade" onClose={() => setModal(null)} />}
+    {modal === "renewal" && <DurationModal plan={currentPlan} mode="renewal" discounts={durationDiscounts} onClose={() => setModal(null)} />}
+    {modal === "upgrade" && recommendedPlan && <DurationModal plan={recommendedPlan} mode="upgrade" discounts={durationDiscounts} onClose={() => setModal(null)} />}
     {modal === "cancel" && <CancelModal onClose={() => setModal(null)} />}
     {invoice && <InvoiceModal order={invoice} companyName={companyName} timezone={timezone} midtrans={midtrans} onClose={() => { setSelectedInvoiceId(null); setDismissedInvoiceId(invoice.id); router.replace("/dashboard/langganan"); }} />}
   </>;

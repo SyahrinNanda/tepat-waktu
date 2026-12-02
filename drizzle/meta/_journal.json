@@ -400,6 +400,34 @@
       "when": 1796040000000,
       "tag": "0056_credential_account_id",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796050000000,
+      "tag": "0057_drop_break_min_work_minutes",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796140000000,
+      "tag": "0058_contract_end_date",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796150000000,
+      "tag": "0059_notification_states",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796222608217,
+      "tag": "0060_duration_discount",
+      "breakpoints": true
     }
   ]
 }

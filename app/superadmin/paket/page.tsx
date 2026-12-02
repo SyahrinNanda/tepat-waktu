@@ -6,12 +6,14 @@ import { companies, customPlanRequests, subscriptionPlans, user } from "@/db/sch
 import { CustomRequestReview } from "@/features/subscriptions/components/custom-request-review";
 import { requireSuperAdmin } from "@/lib/superadmin";
 import { PlansManagementTable, type PlanItem } from "./plans-management-table";
+import { DurationDiscountForm } from "@/features/subscriptions/components/duration-discount-form";
+import { loadDurationDiscounts } from "@/features/subscriptions/server/duration-discounts";
 
 export const metadata: Metadata = { title: "Paket & Harga" };
 
 export default async function Page() {
   await requireSuperAdmin();
-  const [plans, requests] = await Promise.all([
+  const [plans, requests, durationDiscounts] = await Promise.all([
     // Company-specific custom plans are managed through their request, not this catalog.
     db.select().from(subscriptionPlans).where(isNull(subscriptionPlans.companyId)).orderBy(asc(subscriptionPlans.monthlyPrice)),
     db.select({
@@ -24,7 +26,9 @@ export default async function Page() {
       .innerJoin(companies, eq(customPlanRequests.companyId, companies.id))
       .innerJoin(user, eq(customPlanRequests.requestedBy, user.id))
       .orderBy(desc(customPlanRequests.createdAt)).limit(100),
+    loadDurationDiscounts(),
   ]);
+  const examplePlan = plans.find((plan) => plan.active && plan.recommended && plan.monthlyPrice > 0) ?? plans.find((plan) => plan.active && plan.monthlyPrice > 0) ?? null;
 
   const totalPlans = plans.length;
   const activePlans = plans.filter((p) => p.active).length;
@@ -92,6 +96,8 @@ export default async function Page() {
       <section className="module-card">
         <PlansManagementTable plans={plans as PlanItem[]} />
       </section>
+
+      <DurationDiscountForm initial={durationDiscounts} examplePlan={examplePlan && { name: examplePlan.name, monthlyPrice: examplePlan.monthlyPrice }} />
 
       <CustomRequestReview rows={requests.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }))} />
     </>

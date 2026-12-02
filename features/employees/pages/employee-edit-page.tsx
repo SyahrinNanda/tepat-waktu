@@ -9,10 +9,11 @@ import { employeeCapacity, employeeLimitMessage } from "@/features/subscriptions
 import { EmployeeLimitNotice } from "@/features/employees/components/employee-limit-notice";
 import { activeLocationOptions, employeeLocationIds } from "@/features/employees/server/employee-locations";
 import { invitationStatuses } from "@/features/invitations/server/invitations";
+import { uuidParam } from "@/lib/route-params";
 
 export const metadata: Metadata = { title: "Edit Karyawan" };
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ limit?: string; tab?: string }> }) {
-  const { id } = await params;
+  const id = uuidParam((await params).id);
   const { limit, tab } = await searchParams;
   const context = await requireCompanyRole(["admin", "general_manager", "hrd"]);
   const [[employee], positionRows, divisionRows, documentRows, locationRows, selectedLocationIds] = await Promise.all([

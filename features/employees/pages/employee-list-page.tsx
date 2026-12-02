@@ -5,6 +5,7 @@ import { Filter, Plus, Search } from "lucide-react";
 import { db } from "@/db";
 import { employeeDocuments, employees } from "@/db/schema";
 import { EmployeeListTable } from "@/features/employees/components/employee-list-table";
+import { EmployeeImportButton } from "@/features/employees/components/employee-import-dialog";
 import { employeeAccountStatuses } from "@/features/invitations/server/employee-account";
 import { requireCompanyRole } from "@/lib/current-company";
 import { accessScope, employeeScopeFilter } from "@/features/access/team-scope";
@@ -21,7 +22,7 @@ export default async function Page({ searchParams }: Props) {
   const rows = await db.select({
     id: employees.id, employeeCode: employees.employeeCode, name: employees.name, email: employees.email,
     position: employees.position, department: employees.department, status: employees.status,
-    allAttendanceLocations: employees.allAttendanceLocations, contractType: employees.contractType,
+    allAttendanceLocations: employees.allAttendanceLocations, contractType: employees.contractType, contractEndDate: employees.contractEndDate,
     photoAssetId: employeeDocuments.assetId, lockLocation: employees.lockLocation,
     lockPhoto: employees.lockPhoto, userId: employees.userId,
   }).from(employees)
@@ -47,10 +48,10 @@ export default async function Page({ searchParams }: Props) {
         <div className="master-search"><Search size={16}/><input name="q" defaultValue={query} placeholder="Nama Karyawan..."/></div>
         <select name="status" defaultValue={status ?? ""} aria-label="Status karyawan"><option value="">Semua Status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select>
         <button className="location-filter-button" type="submit"><Filter size={19}/> Filter</button><span/>
-        {canManage && <Link className="btn btn-primary" href="/dashboard/karyawan/tambah"><Plus size={17}/> Tambah</Link>}
+        {canManage && <div className="employee-list-actions">{context.isSuperAdmin && <EmployeeImportButton/>}<Link className="btn btn-primary" href="/dashboard/karyawan/tambah"><Plus size={17}/> Tambah</Link></div>}
       </form>
-      <EmployeeListTable rows={tableRows} canManage={canManage}/>
-      <div className="employee-list-footer">menampilkan {rows.length} data.</div>
+      {/* key: a new search or filter starts again at page 1 */}
+      <EmployeeListTable key={`${query}|${status ?? ""}`} rows={tableRows} canManage={canManage}/>
     </section>
   </>;
 }

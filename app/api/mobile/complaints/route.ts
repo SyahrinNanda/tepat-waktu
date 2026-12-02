@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { employeeComplaints } from "@/db/schema";
 import { AttendanceError, selfAttendanceContext } from "@/features/attendance/server/attendance-service";
 import { categoryKeys, statusKeys } from "@/features/complaints/config";
-import { listCompanyComplaints, listOwnComplaints, reporterKey } from "@/features/complaints/server/complaint-service";
+import { listCompanyComplaints, listOwnComplaints, processingStartedAtFor, reporterKey } from "@/features/complaints/server/complaint-service";
 
 export const runtime = "nodejs";
 const input = z.object({
@@ -64,7 +64,7 @@ export async function PATCH(request: Request) {
     if (context.role !== "hrd") return Response.json({ error: "Akses ditolak." }, { status: 403 });
     const parsed = z.object({ id: z.uuid(), status: z.enum(statusKeys), responseNote: z.string().trim().max(3000) }).safeParse(await request.json().catch(() => null));
     if (!parsed.success) return Response.json({ error: "Data tindak lanjut tidak valid." }, { status: 400 });
-    const [row] = await db.update(employeeComplaints).set({ status: parsed.data.status, responseNote: parsed.data.responseNote || null, handledBy: context.userId, handledAt: new Date(), updatedAt: new Date() })
+    const [row] = await db.update(employeeComplaints).set({ status: parsed.data.status, processingStartedAt: processingStartedAtFor(parsed.data.status), responseNote: parsed.data.responseNote || null, handledBy: context.userId, handledAt: new Date(), updatedAt: new Date() })
       .where(and(eq(employeeComplaints.id, parsed.data.id), eq(employeeComplaints.companyId, context.companyId)))
       .returning({ id: employeeComplaints.id, status: employeeComplaints.status });
     return row ? Response.json({ row }) : Response.json({ error: "Keluhan tidak ditemukan." }, { status: 404 });

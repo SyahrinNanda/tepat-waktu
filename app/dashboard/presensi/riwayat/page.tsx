@@ -148,7 +148,7 @@ export default async function Page({ searchParams }: PageProps) {
       <Summary icon={<CalendarDays size={19} />} label="Total catatan" value={rows.length} tone="blue" />
       <Summary icon={<CheckCircle2 size={19} />} label="Tepat waktu" value={totals.present} tone="green" />
       <Summary icon={<Clock3 size={19} />} label="Terlambat" value={totals.late} tone="orange" />
-      <Summary icon={<TimerOff size={19} />} label="Belum check-out" value={totals.incomplete} tone="red" />
+      <Summary icon={<TimerOff size={19} />} label="Belum absen pulang" value={totals.incomplete} tone="red" />
     </section>
 
     <section className="module-card attendance-history-card">
@@ -161,7 +161,7 @@ export default async function Page({ searchParams }: PageProps) {
       </form>
 
       {rows.length ? <div className="table-scroll"><table className="data-table attendance-history-table">
-        <thead><tr><th>Tanggal</th><th>Jadwal Kerja</th><th>Check-in</th><th>Check-out</th><th>Status</th><th>Bukti Foto</th><th>Catatan</th></tr></thead>
+        <thead><tr><th>Tanggal</th><th>Jadwal Kerja</th><th>Masuk</th><th>Pulang</th><th>Status</th><th>Bukti Foto</th><th>Catatan</th></tr></thead>
         <tbody>{rows.map((row) => {
           const events = eventsByAttendance.get(row.id) ?? [];
           const checkInEvent = events.find((event) => event.type === "check_in");

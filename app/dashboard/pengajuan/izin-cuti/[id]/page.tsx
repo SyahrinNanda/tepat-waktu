@@ -11,12 +11,13 @@ import { StatusBadge } from "@/components/status-badge";
 import { SubmitButton } from "@/components/submit-button";
 import { reviewLeave } from "@/features/workforce/server/actions";
 import { leaveDays, leaveLabel } from "@/features/leave-requests/server/schemas";
+import { uuidParam } from "@/lib/route-params";
 
 export const metadata: Metadata = { title: "Detail Izin dan Cuti" };
 type Props = { params: Promise<{ id: string }> };
 
 export default async function Page({ params }: Props) {
-  const { id } = await params;
+  const id = uuidParam((await params).id);
   const context = await requireCompany();
   await requireMenus(context, ["menuIzin"]);
   const canReview = ["admin", "owner", "general_manager", "hrd"].includes(context.role);

@@ -242,7 +242,7 @@ const screens: Record<string, ScreenConfig> = {
     description: "Atur jadwal kunjungan dan pantau aktivitas tim lapangan.",
     breadcrumb: "Beranda / Kunjungan / Daftar Kunjungan",
     action: "Tambah Kunjungan",
-    columns: ["Karyawan", "Lokasi", "Tanggal", "Jadwal", "Check-in", "Status", "Aksi"],
+    columns: ["Karyawan", "Lokasi", "Tanggal", "Jadwal", "Masuk", "Status", "Aksi"],
     rows: [
       ["Dian Anggraini", "Mitra Sejahtera", "18 Okt 2026", "09:00", "08:56", "Selesai", ""],
       ["Ardi Kurniawan", "Cabang Utara", "20 Okt 2026", "10:00", "â€”", "Terjadwal", ""],

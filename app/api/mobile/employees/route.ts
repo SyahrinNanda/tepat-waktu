@@ -8,6 +8,8 @@ import { employeeCapacity } from "@/features/subscriptions/server/employee-capac
 import { employeeEmailConflict } from "@/features/employees/server/employee-email";
 import { provisionEmployeeAccount } from "@/features/invitations/server/employee-account";
 import { accessScope, employeeScopeFilter } from "@/features/access/team-scope";
+import { CONTRACT_TYPES } from "@/features/employees/contracts";
+import { ContractEndError, contractEndFor } from "./contract-end";
 
 export const runtime = "nodejs";
 export async function GET(request: Request) {
@@ -17,7 +19,8 @@ export async function GET(request: Request) {
     const rows = await db.select({
       id: employees.id, name: employees.name, employeeCode: employees.employeeCode,
       email: employees.email, position: employees.position, department: employees.department,
-      status: employees.status, joinedAt: employees.joinedAt,
+      status: employees.status, joinedAt: employees.joinedAt, birthDate: employees.birthDate, gender: employees.gender,
+      contractType: employees.contractType, contractEndDate: employees.contractEndDate,
     }).from(employees).where(and(eq(employees.companyId, context.companyId), employeeScopeFilter(await accessScope(context)))).orderBy(asc(employees.name));
     return Response.json({ rows });
   } catch (error) {
@@ -27,13 +30,17 @@ export async function GET(request: Request) {
   }
 }
 
+// Same required fields as Tambah Karyawan on the web: name, email, birth date, gender, start date, position, division, contract type.
 const input = z.object({
-  name: z.string().trim().min(2).max(120), email: z.email(), employeeCode: z.string().trim().max(30).optional(),
-  position: z.string().trim().min(1).max(80), department: z.string().trim().min(1).max(80),
-  joinedAt: z.iso.date(), gender: z.enum(["male", "female", "unspecified"]).default("unspecified"),
+  name: z.string("Nama karyawan wajib diisi.").trim().min(2, "Nama karyawan wajib diisi.").max(120), email: z.email("Email karyawan wajib diisi dengan format yang benar."), employeeCode: z.string().trim().max(30).optional(),
+  position: z.string("Jabatan karyawan wajib dipilih.").trim().min(1, "Jabatan karyawan wajib dipilih.").max(80), department: z.string("Divisi karyawan wajib dipilih.").trim().min(1, "Divisi karyawan wajib dipilih.").max(80),
+  joinedAt: z.iso.date("Tanggal mulai kerja karyawan wajib diisi."), birthDate: z.iso.date("Tanggal lahir karyawan wajib diisi."),
+  gender: z.enum(["male", "female"], "Jenis kelamin karyawan wajib dipilih."),
+  contractType: z.enum(CONTRACT_TYPES, "Tipe kontrak wajib dipilih."), contractEndDate: z.union([z.iso.date("Tanggal berakhir kontrak tidak valid."), z.literal("")]).optional(),
   phone: z.string().trim().max(40).optional(), address: z.string().trim().max(500).optional(),
   createAccount: z.boolean().default(false),
 });
+
 export async function POST(request: Request) {
   try {
     const context = await selfAttendanceContext(request);
@@ -44,8 +51,9 @@ export async function POST(request: Request) {
     const conflict = await employeeEmailConflict(context.companyId, parsed.data.email, { createAccount: parsed.data.createAccount });
     if (conflict) return Response.json({ error: conflict }, { status: 409 });
     const { createAccount, ...data } = parsed.data;
+    const contractEndDate = contractEndFor(data.contractType, data.contractEndDate, data.joinedAt);
     const [row] = await db.insert(employees).values({
-      ...data, companyId: context.companyId, email: data.email.toLowerCase(),
+      ...data, contractEndDate, companyId: context.companyId, email: data.email.toLowerCase(),
       employeeCode: data.employeeCode || `EMP-${randomUUID().slice(0, 8).toUpperCase()}`,
       phone: data.phone || null, address: data.address || null,
     }).returning({ id: employees.id, name: employees.name });
@@ -53,6 +61,7 @@ export async function POST(request: Request) {
     return Response.json({ row }, { status: 201 });
   } catch (error) {
     if (error instanceof AttendanceError) return Response.json({ error: error.message }, { status: error.status });
+    if (error instanceof ContractEndError) return Response.json({ error: error.message }, { status: 400 });
     console.error("Mobile employee create failed", error);
     return Response.json({ error: "Karyawan belum dapat ditambahkan." }, { status: 500 });
   }

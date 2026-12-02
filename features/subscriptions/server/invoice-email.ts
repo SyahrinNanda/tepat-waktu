@@ -4,6 +4,7 @@ import { companies, companyMembers, subscriptionOrders, subscriptionPlans, user 
 import { escapeHtml, sendMail } from "@/lib/mailer";
 import { resolveTimeZone } from "@/lib/timezone";
 import { durationLabel, formatRupiah, PAYMENT_LABELS } from "@/features/subscriptions/plan-rules";
+import { invoiceDiscountLines } from "@/features/subscriptions/duration-discount";
 
 function appUrl(path: string) {
   const base = (process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "");
@@ -12,7 +13,7 @@ function appUrl(path: string) {
 
 type PaidInvoice = {
   invoiceNumber: string; companyName: string; planName: string; durationMonths: number; durationDays: number;
-  subtotal: number; discountAmount: number; couponCode: string | null; adminFee: number; amount: number;
+  subtotal: number; discountAmount: number; durationDiscount: number; durationDiscountPercent: number; couponCode: string | null; adminFee: number; amount: number;
   paymentMethod: string | null; paidAt: Date; startedAt: Date | null; endsAt: Date | null; timezone: string;
 };
 
@@ -25,7 +26,7 @@ export function renderPaidInvoiceEmail(invoice: PaidInvoice) {
   const period = invoice.startedAt && invoice.endsAt ? `${day(invoice.startedAt)} – ${day(invoice.endsAt)}` : null;
   const lines: [string, string][] = [
     [`Paket ${invoice.planName} (${durationLabel(invoice)})`, formatRupiah(invoice.subtotal)],
-    [invoice.couponCode ? `Diskon kupon ${invoice.couponCode}` : "Diskon", `− ${formatRupiah(invoice.discountAmount)}`],
+    ...invoiceDiscountLines(invoice).map((line): [string, string] => [line.label, `− ${formatRupiah(line.amount)}`]),
     ["Biaya admin", formatRupiah(invoice.adminFee)],
   ];
   const meta: [string, string][] = [
@@ -73,6 +74,7 @@ export function sendPaidInvoiceEmail(orderId: string) {
       companyName: companies.name, timezone: companies.timezone, planName: subscriptionPlans.name,
       durationMonths: subscriptionOrders.durationMonths, durationDays: subscriptionOrders.durationDays,
       subtotal: subscriptionOrders.subtotal, discountAmount: subscriptionOrders.discountAmount, couponCode: subscriptionOrders.couponCode,
+      durationDiscount: subscriptionOrders.durationDiscount, durationDiscountPercent: subscriptionOrders.durationDiscountPercent,
       adminFee: subscriptionOrders.adminFee, amount: subscriptionOrders.amount, paymentMethod: subscriptionOrders.paymentMethod,
       paidAt: subscriptionOrders.paidAt, verifiedAt: subscriptionOrders.verifiedAt, startedAt: subscriptionOrders.startedAt, endsAt: subscriptionOrders.endsAt,
     }).from(subscriptionOrders)

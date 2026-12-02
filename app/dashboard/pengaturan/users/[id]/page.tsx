@@ -7,13 +7,14 @@ import { companyMembers, employees, user } from "@/db/schema";
 import { requireCompanyRole } from "@/lib/current-company";
 import { SubmitButton } from "@/components/submit-button";
 import { removeCompanyUser, updateCompanyUserRole } from "../actions";
+import { uuidParam } from "@/lib/route-params";
 
 export const metadata: Metadata = { title: "Detail User" };
 type Props = { params: Promise<{ id: string }> };
 
 export default async function Page({ params }: Props) {
   const context = await requireCompanyRole(["admin"]);
-  const { id } = await params;
+  const id = uuidParam((await params).id);
   const [member] = await db.select({ id: companyMembers.id, role: companyMembers.role, userId: user.id, name: user.name, email: user.email, createdAt: companyMembers.createdAt, emailVerified: user.emailVerified })
     .from(companyMembers).innerJoin(user, eq(companyMembers.userId, user.id))
     .where(and(eq(companyMembers.id, id), eq(companyMembers.companyId, context.companyId))).limit(1);

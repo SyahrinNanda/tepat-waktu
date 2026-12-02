@@ -8,7 +8,7 @@ import { confirmAction } from "@/components/confirm-dialog";
 import { finalizePayslipsAction } from "@/features/payslips/server/actions";
 import type { Payslip } from "@/features/payslips/server/payslip-service";
 import { matchesPayslipQuery } from "@/features/payslips/payslip-query";
-import { formatPeriodRange } from "@/features/payslips/payroll-period";
+import { formatPeriodRange, namedByCutoff } from "@/features/payslips/payroll-period";
 
 const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const basisLabels = { hourly: "Per Jam", daily: "Per Hari", monthly: "Per Bulan" } as const;
@@ -26,11 +26,11 @@ export function PayslipList({ slips, year, month, years, periodStart, periodEnd,
 
   function changePeriod(nextYear: number, nextMonth: number) { setSelected([]); router.push(`/dashboard/karyawan/slip-gaji?year=${nextYear}&month=${nextMonth}`); }
   async function finalize(ids: string[]) {
-    if (!ids.length || !await confirmAction(`Kunci ${ids.length} slip gaji ${monthNames[month - 1]} ${year} (${range})? Slip yang dikunci tidak berubah walau gaji, kehadiran, atau izin diubah kemudian.`, "Kunci Slip Gaji")) return;
+    if (!ids.length || !await confirmAction(`Terbitkan ${ids.length} slip gaji ${monthNames[month - 1]} ${year} (${range})? Slip yang diterbitkan dikunci: angkanya tidak berubah walau gaji, kehadiran, atau izin diubah kemudian.`, "Terbitkan Slip Gaji")) return;
     setError("");
     start(async () => {
       try { await finalizePayslipsAction({ employeeIds: ids, year, month }); setSelected([]); router.refresh(); }
-      catch (cause) { setError(cause instanceof Error ? cause.message : "Slip belum dapat dikunci."); }
+      catch (cause) { setError(cause instanceof Error ? cause.message : "Slip belum dapat diterbitkan."); }
     });
   }
 
@@ -57,10 +57,10 @@ export function PayslipList({ slips, year, month, years, periodStart, periodEnd,
         </details>
         <Link className="btn btn-outline btn-compact" href="/dashboard/master/perhitungan-gaji"><Settings2 size={15}/> Pengaturan Perhitungan</Link>
         <button className="btn btn-primary btn-compact" disabled={pending || !(selected.length || drafts.length)} onClick={() => finalize(selected.length ? selected : drafts.map((slip) => slip.employee.id))}>
-          <Lock size={15}/> {pending ? "Mengunci..." : selected.length ? `Kunci ${selected.length} Slip` : "Kunci Semua Draft"}
+          <Lock size={15}/> {pending ? "Menerbitkan..." : selected.length ? `Terbitkan ${selected.length} Slip Gaji` : "Terbitkan Slip Gaji"}
         </button>
       </div>
-      <div className="payslip-period-note"><CalendarRange size={15}/><span>Periode <strong>{monthNames[month - 1]} {year}</strong>: {range}</span>{periodStartDay > 1 && <small>Periode gaji perusahaan dimulai tanggal {periodStartDay}. Nama periode mengikuti bulan tanggal mulai.</small>}</div>
+      <div className="payslip-period-note"><CalendarRange size={15}/><span>Periode <strong>{monthNames[month - 1]} {year}</strong>: {range}</span>{periodStartDay > 1 && <small>{namedByCutoff(periodStartDay) ? `Periode gaji perusahaan cut-off tanggal ${periodStartDay - 1}. Nama periode mengikuti bulan cut-off.` : `Periode gaji perusahaan dimulai tanggal ${periodStartDay}. Nama periode mengikuti bulan tanggal mulai.`}</small>}</div>
       {error && <div className="announcement-inline-error">{error}</div>}
       <div className="table-scroll"><table className="data-table payslip-table"><thead><tr>
         <th><input type="checkbox" aria-label="Pilih semua draft" checked={drafts.length > 0 && drafts.every((slip) => selected.includes(slip.employee.id))} onChange={(event) => setSelected(event.target.checked ? drafts.map((slip) => slip.employee.id) : [])}/></th>

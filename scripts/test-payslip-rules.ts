@@ -85,5 +85,16 @@ const manual = (amount: number): EmployeeAttendanceRule => ({ absentRule: "manua
   check(s.summary.workedHours === 5, "Shift malam 19:00-01:00 dihitung 6 jam dikurangi istirahat (bukan 0)", JSON.stringify(s.summary.workedHours));
 }
 
+// (k) No minimum day length for the break any more: a short 3-hour day also has the 60-minute break deducted.
+{
+  const s = slip({ basis: "hourly", rows: [{ date: "2026-11-02", scheduleId: null, status: "present", checkIn: "08:00:00", checkOut: "11:00:00", breakStart: null, breakEnd: null }] });
+  check(s.summary.workedHours === 2, "Istirahat dipotong di setiap hari kerja (3 jam kerja = 2 jam)", JSON.stringify(s.summary.workedHours));
+}
+// (l) A recorded break replaces the company break.
+{
+  const s = slip({ basis: "hourly", rows: [{ date: "2026-11-02", scheduleId: null, status: "present", checkIn: "08:00:00", checkOut: "17:00:00", breakStart: "12:00:00", breakEnd: "12:30:00" }] });
+  check(s.summary.workedHours === 8.5, "Istirahat yang dicatat karyawan dipakai (30 menit)", JSON.stringify(s.summary.workedHours));
+}
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed, ${passed + failed} total`);
 if (failed) process.exitCode = 1;

@@ -219,6 +219,8 @@ export const employees = pgTable(
     /** Self check-in must include a camera photo. Off: the photo is optional. */
     lockPhoto: boolean("lock_photo").default(true).notNull(),
     contractType: text("contract_type"),
+    /** Last working day of a non-permanent contract (optional; null for Tetap). Drives the H-14/H-7/H-1 notices. */
+    contractEndDate: date("contract_end_date"),
     status: employeeStatus("status").default("active").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -533,18 +535,16 @@ export const payrollItems = pgTable("payroll_items", {
 
 /**
  * How a company turns attendance into pay (one row per company; missing row = defaults).
- * - break: deducted from each worked day when the employee did not record a break, but only when
- *   that day's work span is longer than `breakMinWorkMinutes` (a short half day keeps its hours);
+ * - break: deducted from each worked day when the employee did not record a break;
  * - late: "none" | "per_day" (amount x late days) | "per_hour" (amount x started hours late, per day)
  *   | "per_minute" (amount x minutes after start time);
  * - absent (alpa, monthly salaries): "daily_rate" (base salary / working days) | "fixed" | "none".
- * - period: payslips run from `periodStartDay` (1–28) of a month to the day before it next month,
- *   named after the starting month; 1 = calendar month.
+ * - period: payslips run from `periodStartDay` (1–31) of a month to the day before it next month; 1 = calendar
+ *   month. 2–28 are named after the starting month, 29–31 after the cut-off month (see payroll-period.ts).
  */
 export const payrollSettings = pgTable("payroll_settings", {
   companyId: uuid("company_id").primaryKey().references(() => companies.id, { onDelete: "cascade" }),
   breakMinutes: integer("break_minutes").default(60).notNull(),
-  breakMinWorkMinutes: integer("break_min_work_minutes").default(240).notNull(),
   lateDeductionMode: text("late_deduction_mode").default("none").notNull(),
   lateDeductionAmount: bigint("late_deduction_amount", { mode: "number" }).default(0).notNull(),
   absentDeductionMode: text("absent_deduction_mode").default("daily_rate").notNull(),
@@ -871,7 +871,11 @@ export const subscriptionOrders = pgTable("subscription_orders", {
   durationDays: integer("duration_days").default(0).notNull(),
   couponCode: text("coupon_code"),
   subtotal: integer("subtotal").default(0).notNull(),
+  /** Total discount: the duration discount below plus the coupon discount. */
   discountAmount: integer("discount_amount").default(0).notNull(),
+  /** Part of discountAmount given for the subscription length (percent as applied when the invoice was made). */
+  durationDiscountPercent: integer("duration_discount_percent").default(0).notNull(),
+  durationDiscount: integer("duration_discount").default(0).notNull(),
   adminFee: integer("admin_fee").default(0).notNull(),
   amount: integer("amount").notNull(),
   status: text("status").default("pending").notNull(),
@@ -1089,6 +1093,8 @@ export const employeeComplaints = pgTable("employee_complaints", {
   internalNote: text("internal_note"),
   handledBy: text("handled_by").references(() => user.id, { onDelete: "set null" }),
   handledAt: timestamp("handled_at", { withTimezone: true }),
+  /** When the report first moved to Ditinjau / Diproses (null while Baru). Drives the "diproses lebih dari 7 hari" reminder. */
+  processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
@@ -1106,6 +1112,39 @@ export const notificationReads = pgTable("notification_reads", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   seenAt: timestamp("seen_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+/**
+ * Contract-ending notices (H-14, H-7, H-1) already raised, one per employee, end date and level.
+ * They feed the notification bell and make the push sends idempotent; a changed end date starts afresh.
+ */
+export const contractExpiryNotices = pgTable("contract_expiry_notices", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  employeeId: uuid("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+  endDate: date("end_date").notNull(),
+  /** 14, 7 or 1: the notice step. */
+  level: integer("level").notNull(),
+  /** Days left when the notice was raised (0 = ends today). */
+  daysLeft: integer("days_left").notNull(),
+  /** When the push to the employee and the admins was sent (claimed); null = not pushed yet. */
+  pushedAt: timestamp("pushed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("contract_expiry_notices_unique").on(table.employeeId, table.endDate, table.level),
+  index("contract_expiry_notices_company_idx").on(table.companyId, table.createdAt),
+]);
+
+/**
+ * Per-user state of one bell item (item ids such as "a-<uuid>", see notifications.ts): read_at when the
+ * user opened it, dismissed_at when an admin removed it from their own list. The source record stays.
+ */
+export const notificationStates = pgTable("notification_states", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  itemId: text("item_id").notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [primaryKey({ columns: [table.userId, table.itemId] })]);
 
 /** Expo push tokens of the mobile app, one row per installed device (a user may have several). */
 export const pushTokens = pgTable("push_tokens", {
