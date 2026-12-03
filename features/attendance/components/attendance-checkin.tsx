@@ -6,6 +6,7 @@ import { dataUrlToFile } from "@/lib/data-url";
 import { resolveTimeZone } from "@/lib/timezone";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ShiftPicker } from "@/features/attendance/components/shift-picker";
+import { useRefreshOnReturn } from "@/features/attendance/components/use-refresh-on-return";
 import type { ShiftOption } from "@/features/attendance/shift-time";
 
 type Phase = "ready" | "shift" | "camera" | "preview" | "success";
@@ -64,6 +65,11 @@ export function AttendanceCheckin() {
       setLoadingStatus(false);
     }
   }, []);
+
+  // Back on the page later (e.g. 19:00 after a night shift ended at 01:00): show the new day's state.
+  useRefreshOnReturn(useCallback(() => {
+    if (phase === "ready" && !submitting) void loadStatus();
+  }, [phase, submitting, loadStatus]));
 
   useEffect(() => {
     const initialLoad = window.setTimeout(() => void loadStatus(), 0);

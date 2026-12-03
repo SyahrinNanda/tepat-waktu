@@ -6,7 +6,7 @@
 import { and, eq, like } from "drizzle-orm";
 import { db } from "@/db";
 import { attendanceEvents, attendances, companies, companyMembers, employees, positionSchedules, positions, workScheduleDays, workSchedules } from "@/db/schema";
-import { currentAttendance, getSelfAttendanceStatus, recordAttendanceEvent, type SelfAttendanceContext } from "@/features/attendance/server/attendance-service";
+import { currentAttendance, getSelfAttendanceStatus, overnightWindowEnd, recordAttendanceEvent, type SelfAttendanceContext } from "@/features/attendance/server/attendance-service";
 import { fetchMonthlyAttendanceSummary } from "@/features/attendance/server/monthly-service";
 
 if (!process.env.DATABASE_URL?.includes("_qa")) { console.error("Jalankan di salinan database (nama berakhiran _qa)."); process.exit(1); }
@@ -84,7 +84,34 @@ async function main() {
   await day.act("check_out", "2026-11-24", "00:30").catch((error: Error) => { failure = error.message; });
   check(/Absen masuk harus dicatat/.test(failure), "Shift pagi: check-out lewat tengah malam tidak menutup hari kemarin", failure);
 
-  for (const item of [night, day]) {
+  // Reported case: day 1 19:00 in, day 2 01:00 out, day 2 19:00 in again.
+  await night.act("check_in", "2026-11-26", "19:00");
+  await night.act("check_out", "2026-11-27", "01:00");
+  s = await night.status("2026-11-27", "19:00");
+  check(s.nextAction === "check_in" && !s.attendance, "Kasus laporan: 19:00 hari ke-2 tombol Masuk tersedia", JSON.stringify({ next: s.nextAction, att: s.attendance }));
+  failure = "";
+  const again = await night.act("check_in", "2026-11-27", "19:00").catch((error: Error) => { failure = error.message; return null; });
+  check(again?.date === "2026-11-27", "Kasus laporan: check-in 19:00 hari ke-2 tercatat di tanggal 27", failure);
+
+  // A long night shift ending in the afternoon (19:00-15:00): the window (end + 6 h = 21:00) would
+  // swallow the next 19:00 start; it now closes 1 hour before the next start.
+  const long = await setup("Panjang", "19:00:00", "15:00:00");
+  await long.act("check_in", "2026-11-23", "19:00");
+  await long.act("check_out", "2026-11-24", "15:00");
+  s = await long.status("2026-11-24", "17:30");
+  check(s.nextAction === null, "Shift 19:00-15:00: 17:30 masih tampil selesai (malam kemarin)", String(s.nextAction));
+  s = await long.status("2026-11-24", "18:30");
+  check(s.nextAction === "check_in", "Shift 19:00-15:00: 18:30 sudah bisa check-in shift berikutnya", String(s.nextAction));
+  failure = "";
+  const longAgain = await long.act("check_in", "2026-11-24", "18:45").catch((error: Error) => { failure = error.message; return null; });
+  check(longAgain?.date === "2026-11-24", "Shift 19:00-15:00: check-in 18:45 tercatat di tanggal 24", failure);
+  // Forgot the check-out on a long shift: still closable until 1 hour before the next start.
+  s = await long.status("2026-11-25", "17:00");
+  check(s.nextAction === "check_out", "Shift 19:00-15:00 lupa pulang: 17:00 masih bisa check-out", String(s.nextAction));
+
+  check(overnightWindowEnd("19:00:00", "01:00:00") === 7 * 60 && overnightWindowEnd("23:00:00", "07:00:00") === 13 * 60 && overnightWindowEnd("19:00:00", "15:00:00") === 18 * 60 && overnightWindowEnd("20:00:00", "19:30:00") === 19 * 60 + 30, "Batas jendela: 01:00→07:00, 07:00→13:00, 15:00→18:00, shift 23,5 jam → jam pulang");
+
+  for (const item of [night, day, long]) {
     await db.delete(attendanceEvents).where(eq(attendanceEvents.employeeId, item.employee.id));
     await db.delete(attendances).where(eq(attendances.employeeId, item.employee.id));
     await db.delete(employees).where(eq(employees.id, item.employee.id));

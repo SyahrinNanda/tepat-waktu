@@ -274,11 +274,24 @@ export async function resolveSchedule(executor: Executor, input: { companyId: st
 
 /**
  * A shift that ends after midnight (e.g. 19:00-01:00) is still open the next morning: its check-out
- * belongs to the day it started. It stays open until this long after the shift's end time; later
+ * belongs to the day it started. It stays open until this long after the shift's end time (but never
+ * into the next start of the shift, see OVERNIGHT_NEXT_SHIFT_LEAD_MINUTES); later
  * the employee is on a new day (the missed check-out is then counted until the shift end, as for any
  * forgotten check-out).
  */
 export const OVERNIGHT_CHECKOUT_GRACE_MINUTES = 6 * 60;
+/**
+ * The window always closes this long before the same shift starts again, so the next evening's
+ * check-in is never blocked by last night's row (and an early check-in still works), whatever the
+ * shift's length.
+ */
+export const OVERNIGHT_NEXT_SHIFT_LEAD_MINUTES = 60;
+
+/** Last minute (today's clock) at which yesterday's overnight shift still counts as the working day. */
+export function overnightWindowEnd(startTime: string, endTime: string) {
+  const end = clockMinutes(endTime);
+  return Math.max(end, Math.min(end + OVERNIGHT_CHECKOUT_GRACE_MINUTES, clockMinutes(startTime) - OVERNIGHT_NEXT_SHIFT_LEAD_MINUTES));
+}
 
 const previousDate = (date: string) => { const value = new Date(`${date}T00:00:00Z`); value.setUTCDate(value.getUTCDate() - 1); return value.toISOString().slice(0, 10); };
 
@@ -294,7 +307,7 @@ async function openOvernightAttendance(executor: Executor, input: { companyId: s
   if (!row?.checkIn) return null;
   const schedule = await resolveSchedule(executor, { companyId: input.companyId, position: input.position, date, time: row.checkIn, scheduleId: row.shiftId });
   if (!crossesMidnight(schedule.startTime, schedule.endTime)) return null;
-  if (clockMinutes(input.time) > clockMinutes(schedule.endTime) + OVERNIGHT_CHECKOUT_GRACE_MINUTES) return null;
+  if (clockMinutes(input.time) > overnightWindowEnd(schedule.startTime, schedule.endTime)) return null;
   return { row, date };
 }
 

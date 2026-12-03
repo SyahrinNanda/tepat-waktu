@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { Camera, CameraOff, Check, CheckCircle2, Clock3, LoaderCircle, LocateFixed, LogIn, LogOut, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ShiftPicker } from "@/features/attendance/components/shift-picker";
+import { useRefreshOnReturn } from "@/features/attendance/components/use-refresh-on-return";
 import type { ShiftOption } from "@/features/attendance/shift-time";
 
 type AttendanceAction = "check_in" | "check_out";
@@ -134,6 +135,11 @@ export function EmployeeDashboard({ name, date, timezone, initialAttendance, dis
     window.dispatchEvent(new Event("tepatwaktu:attendance-updated"));
     router.refresh();
   }, [router]);
+
+  // Back on the page later (e.g. 19:00 after a night shift ended at 01:00): show the new day's state.
+  useRefreshOnReturn(useCallback(() => {
+    if (phase === "ready" && !submitting) refreshAttendance().catch(() => undefined);
+  }, [phase, submitting, refreshAttendance]));
 
   const openCamera = useCallback(async (nextAction: AttendanceAction) => {
     void fetch("/api/attendance/me", { cache: "no-store" }).then((response) => response.json() as Promise<StatusResponse>)
