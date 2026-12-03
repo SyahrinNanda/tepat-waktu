@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import "./refresh.css";
 import "./modals.css";
+import "./responsive-fixes.css";
 
 export const metadata: Metadata = {
   title: { default: "TepatWaktu — Kelola kehadiran tanpa ribet", template: "%s | TepatWaktu" },

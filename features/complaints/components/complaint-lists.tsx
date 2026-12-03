@@ -47,7 +47,7 @@ export function ComplaintTable({ rows, timeZone, today }: { rows: HandlerComplai
       <select value={status} onChange={(event) => filterBy(setStatus)(event.target.value)} aria-label="Filter status"><option value="">Semua status</option>{statusKeys.map((key) => <option key={key} value={key}>{statusLabels[key]}</option>)}</select>
       <select value={month} onChange={(event) => filterBy(setMonth)(event.target.value)} aria-label="Filter bulan"><option value="">Semua bulan</option>{monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, "0")}>{name}</option>)}</select>
       <select value={year} onChange={(event) => filterBy(setYear)(event.target.value)} aria-label="Filter tahun"><option value="">Semua tahun</option>{years.map((item) => <option key={item} value={item}>{item}</option>)}</select>
-      <button className="btn btn-outline btn-compact" onClick={() => { setQuery(""); setCategory(""); setStatus(""); setMonth(""); setYear(""); pagination.setPage(1); }} aria-label="Reset filter"><RotateCcw size={15}/></button>
+      <button className="btn btn-outline btn-compact" onClick={() => { setQuery(""); setCategory(""); setStatus(""); setMonth(""); setYear(""); pagination.setPage(1); }} aria-label="Reset filter"><RotateCcw size={15}/><span className="complaint-reset-label">Reset filter</span></button>
     </div>
     {filtered.length ? <><div className="table-scroll"><table className="data-table"><thead><tr><th>Kode</th><th>Tanggal</th><th>Jenis</th><th>Judul</th><th>Pelapor</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{pagination.slice(filtered).map((row) => <tr key={row.id}>
       <td><strong>{row.ticketCode}</strong></td>
