@@ -1,0 +1,17 @@
+.privacy-page { min-height: 100vh; background: #f7f7f5; padding: 40px 16px 64px; }
+.privacy-doc { max-width: 760px; margin: 0 auto; background: #fff; border: 1px solid #ecebe7; border-radius: 16px; padding: 36px 40px; color: #2b2b2b; line-height: 1.65; font-size: 15px; }
+.privacy-head { border-bottom: 1px solid #ecebe7; padding-bottom: 20px; margin-bottom: 24px; }
+.privacy-head h1 { font-size: 28px; margin: 18px 0 4px; line-height: 1.25; }
+.privacy-meta { color: #777; font-size: 13.5px; margin: 0; }
+.privacy-doc h2 { font-size: 18px; margin: 30px 0 8px; line-height: 1.35; }
+.privacy-doc h3 { font-size: 15px; margin: 18px 0 4px; }
+.privacy-doc p { margin: 0 0 12px; }
+.privacy-doc ul { margin: 0 0 12px; padding-left: 22px; }
+.privacy-doc li { margin-bottom: 6px; }
+.privacy-doc a:not(.brand-logotype) { color: #c97c00; text-decoration: underline; }
+.privacy-doc code { font-size: 13px; background: #f3f2ef; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .privacy-page { padding: 0; background: #fff; }
+  .privacy-doc { border: 0; border-radius: 0; padding: 24px 18px 40px; }
+  .privacy-head h1 { font-size: 24px; }
+}

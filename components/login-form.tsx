@@ -179,7 +179,8 @@ export function LoginForm() {
       </div>
       <div className="auth-foot">
         Belum punya akun? <Link href="/register" className="text-link">Daftar di sini</Link><br />
-        Ingin menghapus akun? <Link href="/penghapusan-akun" className="text-link">Ajukan di sini</Link>
+        Ingin menghapus akun? <Link href="/penghapusan-akun" className="text-link">Ajukan di sini</Link><br />
+        <Link href="/privasi" className="text-link">Kebijakan Privasi</Link>
       </div>
     </form>
   );
