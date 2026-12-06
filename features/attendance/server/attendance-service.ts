@@ -190,6 +190,8 @@ function weekdayNumber(date: string) {
   return day === 0 ? 7 : day;
 }
 
+const formatDistance = (meters: number) => meters >= 1000 ? `${(meters / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} km` : `${Math.round(meters)} m`;
+
 function distanceInMeters(latitudeA: number, longitudeA: number, latitudeB: number, longitudeB: number) {
   const radians = (value: number) => value * Math.PI / 180;
   const earthRadius = 6_371_000;
@@ -424,8 +426,14 @@ export async function recordAttendanceEvent(input: {
         if (locations.length) {
           if (input.latitude == null || input.longitude == null) throw new AttendanceError("Aktifkan izin lokasi untuk mencatat kehadiran.", 422);
           const accuracyAllowance = Math.min(Math.max(input.accuracyMeters ?? 0, 0), 50);
-          const insideLocation = locations.some((location) => distanceInMeters(input.latitude!, input.longitude!, location.latitude, location.longitude) <= location.radiusMeters + accuracyAllowance);
-          if (!insideLocation) throw new AttendanceError("Anda berada di luar radius lokasi kehadiran yang aktif.", 422);
+          const distances = locations.map((location) => ({ location, distance: distanceInMeters(input.latitude!, input.longitude!, location.latitude, location.longitude) }));
+          const insideLocation = distances.some(({ location, distance }) => distance <= location.radiusMeters + accuracyAllowance);
+          if (!insideLocation) {
+            // Name the nearest location and how far away the phone's point is, so the employee (and support) can tell
+            // a really wrong place from an imprecise GPS point.
+            const nearest = distances.reduce((best, item) => item.distance < best.distance ? item : best);
+            throw new AttendanceError(`Anda berada di luar radius lokasi kehadiran yang aktif. Jarak ke ${nearest.location.name} sekitar ${formatDistance(nearest.distance)} (radius ${nearest.location.radiusMeters} m).`, 422);
+          }
         }
       }
       if (input.source !== "self" && employee.userId) {
