@@ -40,7 +40,7 @@ export async function GET(request: Request) {
       .leftJoin(checkOutEvent, and(eq(checkOutEvent.attendanceId, attendances.id), eq(checkOutEvent.type, "check_out")))
       .where(and(eq(attendances.companyId, context.companyId), scope === "self" ? eq(attendances.employeeId, context.employeeId) : teamFilter,
         from ? gte(attendances.attendanceDate, from) : undefined, through ? lte(attendances.attendanceDate, through) : undefined))
-      .orderBy(desc(attendances.attendanceDate)).limit(500);
+      .orderBy(desc(attendances.attendanceDate), desc(attendances.checkIn)).limit(500);
     return Response.json({ rows });
   } catch (error) {
     if (error instanceof AttendanceError) return Response.json({ error: error.message }, { status: error.status });

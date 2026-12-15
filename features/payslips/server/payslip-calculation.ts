@@ -170,6 +170,10 @@ export function buildPayslip({ employee, year, month, planFor, rules: companyRul
 
   let daysWorked = 0, lateDays = 0, lateMinutes = 0, lateHours = 0, absentDays = 0, workedMinutes = 0, missingCheckouts = 0;
   const recordedDates = new Set<string>();
+  // One attendance per shift: daysWorked and lateDays count shifts (two shifts on one date = 2 for the daily
+  // wage), alpa counts dates, and a date with a worked shift is never alpa.
+  const workedDates = new Set(attendanceRows.filter((row) => row.status === "present" || row.status === "late").map((row) => row.date));
+  const absentDates = new Set<string>();
   for (const row of attendanceRows) {
     recordedDates.add(row.date);
     if (row.status === "present" || row.status === "late") {
@@ -196,10 +200,11 @@ export function buildPayslip({ employee, year, month, planFor, rules: companyRul
         // "Per jam": every started hour of a late day counts (5 minutes late = 1 hour, 61 minutes = 2 hours).
         lateHours += Math.ceil(minutes / 60);
       }
-    } else if (row.status === "absent" && !leaveByDate.has(row.date)) {
-      absentDays++;
+    } else if (row.status === "absent" && !leaveByDate.has(row.date) && !workedDates.has(row.date)) {
+      absentDates.add(row.date);
     }
   }
+  absentDays += absentDates.size;
   // A past working day with no check-in and no approved leave is alpa, just like one marked "Alpa".
   // For "manual_only" staff such a day is a day off: only days marked Alpa count.
   if (!manualAbsence) for (const date of workingDates) {

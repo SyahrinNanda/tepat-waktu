@@ -13,6 +13,7 @@ import {
   text,
   time,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -574,7 +575,9 @@ export const attendances = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex("attendance_employee_date_unique").on(table.employeeId, table.attendanceDate),
+    // One attendance per shift: an employee on rotating shifts may work two shifts on one date (e.g. 01:00-07:00
+    // and 19:00-01:00). Rows without a shift stay one per date (NULLS NOT DISTINCT).
+    unique("attendance_employee_date_shift_unique").on(table.employeeId, table.attendanceDate, table.shiftId).nullsNotDistinct(),
     index("attendances_company_date_idx").on(table.companyId, table.attendanceDate),
     index("attendances_shift_idx").on(table.shiftId),
   ],

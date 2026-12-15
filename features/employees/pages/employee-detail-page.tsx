@@ -31,7 +31,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const [[employee], documentRows, attendanceRows, leaveRows, overtimeRows] = await Promise.all([
     db.select().from(employees).where(and(eq(employees.id, id), eq(employees.companyId, context.companyId))).limit(1),
     db.select({ kind: employeeDocuments.kind, assetId: employeeDocuments.assetId }).from(employeeDocuments).where(eq(employeeDocuments.employeeId, id)),
-    db.select().from(attendances).where(and(eq(attendances.companyId, context.companyId), eq(attendances.employeeId, id), gte(attendances.attendanceDate, from), lte(attendances.attendanceDate, to))).orderBy(asc(attendances.attendanceDate)),
+    db.select().from(attendances).where(and(eq(attendances.companyId, context.companyId), eq(attendances.employeeId, id), gte(attendances.attendanceDate, from), lte(attendances.attendanceDate, to))).orderBy(asc(attendances.attendanceDate), asc(attendances.checkIn)),
     db.select().from(leaveRequests).where(and(eq(leaveRequests.companyId, context.companyId), eq(leaveRequests.employeeId, id))),
     db.select().from(overtimeRequests).where(and(eq(overtimeRequests.companyId, context.companyId), eq(overtimeRequests.employeeId, id))),
   ]);
@@ -40,10 +40,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const [loginAccount] = employee.userId ? await db.select({ email: user.email }).from(user).where(eq(user.id, employee.userId)).limit(1) : [];
   const canManage = ["admin", "general_manager", "hrd"].includes(context.role);
   const documents = Object.fromEntries(documentRows.map((row) => [row.kind, row.assetId])) as Record<string, string>;
-  const present = attendanceRows.filter((row) => row.status === "present").length;
-  const late = attendanceRows.filter((row) => row.status === "late").length;
-  const leave = attendanceRows.filter((row) => row.status === "leave").length;
-  const absent = attendanceRows.filter((row) => row.status === "absent").length;
+  // Days, not rows: an employee on rotating shifts may have two attendances (shifts) on one date.
+  const daysWith = (status?: string) => new Set(attendanceRows.filter((row) => !status || row.status === status).map((row) => row.attendanceDate)).size;
+  const present = daysWith("present"), late = daysWith("late"), leave = daysWith("leave"), absent = daysWith("absent"), attendedDays = daysWith();
   const workedMinutes = attendanceRows.reduce((total, row) => total + duration(row.checkIn, row.checkOut), 0);
   const locationNames = employee.allAttendanceLocations ? [] : await employeeLocationNames(employee.id);
   const tab = (["kunjungan", "kontrak", "lembur", "device"] as const).find((key) => key === query.tab) ?? "kehadiran";
@@ -80,7 +79,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       {tab === "kehadiran" && <>
       <h3>Laporan Kehadiran Karyawan</h3>
       <form className="employee-report-filters"><label>Filter Bulan<select name="month" defaultValue={month}>{months.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}</select></label><label>Filter Tahun<select name="year" defaultValue={year}>{[year - 1, year, year + 1].map((item) => <option key={item}>{item}</option>)}</select></label><button className="btn btn-outline" type="submit">Tampilkan</button></form>
-      <div className="employee-report-summary"><Info label="Jumlah Hari" value={`${new Date(Date.UTC(year, month, 0)).getUTCDate()} Hari`}/><Info label="Jumlah Kehadiran" value={`${attendanceRows.length} Hari`}/><Info label="Jumlah Berangkat Tepat Waktu" value={`${present} Hari`}/><Info label="Jumlah Terlambat" value={`${late} Hari`}/><Info label="Jumlah Izin/Cuti/Sakit" value={`${leaveRows.length + leave} Hari`}/><Info label="Jumlah Lembur" value={`${overtimeRows.length} Hari`}/><Info label="Jumlah Jam Kerja Aktual" value={`${workedMinutes} Menit`}/><Info label="Jumlah Alpa" value={`${absent} Hari`}/></div>
+      <div className="employee-report-summary"><Info label="Jumlah Hari" value={`${new Date(Date.UTC(year, month, 0)).getUTCDate()} Hari`}/><Info label="Jumlah Kehadiran" value={`${attendedDays} Hari`}/><Info label="Jumlah Berangkat Tepat Waktu" value={`${present} Hari`}/><Info label="Jumlah Terlambat" value={`${late} Hari`}/><Info label="Jumlah Izin/Cuti/Sakit" value={`${leaveRows.length + leave} Hari`}/><Info label="Jumlah Lembur" value={`${overtimeRows.length} Hari`}/><Info label="Jumlah Jam Kerja Aktual" value={`${workedMinutes} Menit`}/><Info label="Jumlah Alpa" value={`${absent} Hari`}/></div>
       <div className="employee-attendance-table">{attendanceRows.length ? <table><thead><tr><th>Tanggal</th><th>Jam Masuk</th><th>Jam Pulang</th><th>Status</th></tr></thead><tbody>{attendanceRows.map((row) => <tr key={row.id}><td>{row.attendanceDate}</td><td>{row.checkIn?.slice(0, 5) ?? "–"}</td><td>{row.checkOut?.slice(0, 5) ?? "–"}</td><td>{row.status}</td></tr>)}</tbody></table> : <div className="location-empty"><strong>Data Kosong</strong><span>Belum ada kehadiran pada periode ini.</span></div>}</div>
       </>}
     </section>

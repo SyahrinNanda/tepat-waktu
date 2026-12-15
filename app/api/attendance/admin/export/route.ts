@@ -55,7 +55,7 @@ export async function GET(request: Request) {
       .leftJoin(checkInLocation, and(eq(attendances.checkInLocationId, checkInLocation.id), eq(checkInLocation.companyId, context.companyId)))
       .leftJoin(checkOutLocation, and(eq(attendances.checkOutLocationId, checkOutLocation.id), eq(checkOutLocation.companyId, context.companyId)))
       .where(and(eq(attendances.companyId, context.companyId), eq(attendances.attendanceDate, date)))
-      .orderBy(asc(employees.name));
+      .orderBy(asc(employees.name), asc(attendances.checkIn));
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = "TepatWaktu";

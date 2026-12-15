@@ -26,7 +26,7 @@ export default async function Page({ params, searchParams }: Props) {
   const endDate = `${year}-${String(month).padStart(2, "0")}-${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, "0")}`;
   const [employee] = await db.select().from(employees).where(and(eq(employees.id, id), eq(employees.companyId, context.companyId))).limit(1);
   if (!employee || !employeeInScope(await accessScope({ companyId: context.companyId, userId: context.session.user.id, role: context.role }), employee)) notFound();
-  const rows = await db.select().from(attendances).where(and(eq(attendances.companyId, context.companyId), eq(attendances.employeeId, employee.id), gte(attendances.attendanceDate, startDate), lte(attendances.attendanceDate, endDate))).orderBy(asc(attendances.attendanceDate));
+  const rows = await db.select().from(attendances).where(and(eq(attendances.companyId, context.companyId), eq(attendances.employeeId, employee.id), gte(attendances.attendanceDate, startDate), lte(attendances.attendanceDate, endDate))).orderBy(asc(attendances.attendanceDate), asc(attendances.checkIn));
   const counts = rows.reduce<Record<string, number>>((result, row) => { result[row.status] = (result[row.status] ?? 0) + 1; return result; }, {});
   return <>
     <div className="page-heading"><div><h1>{employee.name}</h1><p>Rekap {monthName(month)} {year} · {employee.position}</p></div><Link className="btn btn-outline" href={`/dashboard/presensi/bulanan?month=${month}&year=${year}` as Route}>Kembali</Link></div>

@@ -22,7 +22,8 @@ export async function MonitorSection({ context, params, employeeFilter, limited 
 
   const [[team], byStatus, topLate, topOnTime, genders, [plan]] = await Promise.all([
     db.select({ value: count() }).from(employees).where(and(eq(employees.companyId, context.companyId), eq(employees.status, "active"), employeeFilter)),
-    db.select({ status: attendances.status, value: count() }).from(attendances).innerJoin(employees, eq(attendances.employeeId, employees.id)).where(attendanceFilter).groupBy(attendances.status),
+    // Employee-days, not attendances: an employee on rotating shifts may have two shifts on one date.
+    db.select({ status: attendances.status, value: sql<number>`count(distinct (${attendances.employeeId}, ${attendances.attendanceDate}))::int` }).from(attendances).innerJoin(employees, eq(attendances.employeeId, employees.id)).where(attendanceFilter).groupBy(attendances.status),
     rankedEmployees(context.companyId, startDate, endDate, "late", employeeFilter),
     rankedEmployees(context.companyId, startDate, endDate, "present", employeeFilter),
     db.select({ gender: employees.gender, value: count() }).from(employees).where(and(eq(employees.companyId, context.companyId), eq(employees.status, "active"), employeeFilter)).groupBy(employees.gender),

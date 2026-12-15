@@ -29,5 +29,11 @@ export async function DELETE(request: Request, { params }: Params) {
     const [row] = await db.delete(workSchedules).where(and(eq(workSchedules.id, (await params).id), eq(workSchedules.companyId, context.companyId))).returning({ id: workSchedules.id });
     if (!row) return Response.json({ error: "Jadwal kerja tidak ditemukan." }, { status: 404 });
     revalidatePath("/dashboard/master/shift"); revalidatePath("/dashboard/master/jam-kerja"); return Response.json({ ok: true });
-  } catch { return Response.json({ error: "Jadwal kerja masih digunakan oleh jabatan. Pindahkan jabatan terlebih dahulu." }, { status: 409 }); }
+  } catch (error) {
+    // Deleting clears the schedule from past attendances; that can collide with another attendance of the same
+    // employee and date (one attendance per shift). Deactivating keeps the history intact.
+    const code = (error as { cause?: { code?: string } } | null)?.cause?.code;
+    if (code === "23505") return Response.json({ error: "Jadwal kerja ini sudah dipakai di riwayat kehadiran dan tidak bisa dihapus. Nonaktifkan saja jadwalnya." }, { status: 409 });
+    return Response.json({ error: "Jadwal kerja masih digunakan oleh jabatan. Pindahkan jabatan terlebih dahulu." }, { status: 409 });
+  }
 }

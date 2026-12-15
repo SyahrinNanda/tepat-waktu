@@ -298,32 +298,73 @@ export function overnightWindowEnd(startTime: string, endTime: string) {
 const previousDate = (date: string) => { const value = new Date(`${date}T00:00:00Z`); value.setUTCDate(value.getUTCDate() - 1); return value.toISOString().slice(0, 10); };
 
 /**
- * Yesterday's attendance when it is an overnight shift that was checked in and we are still within
- * its check-out window at `time` (today's clock): open, it waits for the check-out; already checked
- * out, the night is shown as done (no new check-in is offered in the middle of the night). Otherwise null.
+ * Check-in window of an extra shift on a date that already has one (see attendanceState): from this long
+ * before its start until this long after it, on the same date and never past the shift's end. Between those
+ * windows the day shows as done. A first check-in of the day is not limited by it.
  */
-async function openOvernightAttendance(executor: Executor, input: { companyId: string; employeeId: string; position: string | null; date: string; time: string }) {
-  const date = previousDate(input.date);
-  const [row] = await executor.select({ id: attendances.id, checkIn: attendances.checkIn, checkOut: attendances.checkOut, status: attendances.status, shiftId: attendances.shiftId }).from(attendances)
-    .where(and(eq(attendances.companyId, input.companyId), eq(attendances.employeeId, input.employeeId), eq(attendances.attendanceDate, date))).limit(1);
-  if (!row?.checkIn) return null;
-  const schedule = await resolveSchedule(executor, { companyId: input.companyId, position: input.position, date, time: row.checkIn, scheduleId: row.shiftId });
-  if (!crossesMidnight(schedule.startTime, schedule.endTime)) return null;
-  if (clockMinutes(input.time) > overnightWindowEnd(schedule.startTime, schedule.endTime)) return null;
-  return { row, date };
+export const EXTRA_SHIFT_WINDOW_MINUTES = 120;
+
+/** Whether `time` (today's clock) is within an extra shift's check-in window. */
+export function extraShiftOpen(shift: { startTime: string; endTime: string }, time: string) {
+  const start = clockMinutes(shift.startTime), now = clockMinutes(time);
+  const end = crossesMidnight(shift.startTime, shift.endTime) ? 1440 : clockMinutes(shift.endTime);
+  return now >= Math.max(0, start - EXTRA_SHIFT_WINDOW_MINUTES) && now < Math.min(end, start + EXTRA_SHIFT_WINDOW_MINUTES);
 }
 
-/** The attendance an employee is working on now: today's, or yesterday's night shift until its check-out window ends. */
+type AttendanceRow = { id: string; checkIn: string | null; checkOut: string | null; status: "present" | "late" | "absent" | "leave"; shiftId: string | null; note: string | null; attendanceDate: string };
+type DatedRow = { row: AttendanceRow; date: string };
+
+/**
+ * One attendance per shift: an employee on rotating shifts may have several rows on one date (e.g. Shift 4
+ * 01:00-07:00 and Shift 3 19:00-01:00). This works out, at today's `time`, what the employee is doing:
+ * - latest: the newest checked-in attendance, today's or yesterday's night shift still within its check-out
+ *   window (overnightWindowEnd);
+ * - active: latest while it waits for its check-out. Check-out always comes first, so a night shift that
+ *   checks out at 02:00 is never offered the 01:00 shift instead. A row of today is left behind (forgotten
+ *   check-out) only once 6 hours past its shift end while another shift can be checked in;
+ * - options: the position's shifts of today (non-empty only with more than one, see positionShiftOptions);
+ * - available: the options not used today whose extra-shift window is open now (extraShiftOpen).
+ * A position with one shift never gets a second row on a date: available is always empty for it.
+ */
+async function attendanceState(executor: Executor, input: { companyId: string; employeeId: string; position: string | null; date: string; time: string }) {
+  const yesterday = previousDate(input.date);
+  const [rows, options] = await Promise.all([
+    executor.select({ id: attendances.id, checkIn: attendances.checkIn, checkOut: attendances.checkOut, status: attendances.status, shiftId: attendances.shiftId, note: attendances.note, attendanceDate: attendances.attendanceDate }).from(attendances)
+      .where(and(eq(attendances.companyId, input.companyId), eq(attendances.employeeId, input.employeeId), inArray(attendances.attendanceDate, [yesterday, input.date]))),
+    positionShiftOptions(executor, input.companyId, input.position, input.date),
+  ]);
+  const scheduleOf = (row: AttendanceRow) => resolveSchedule(executor, { companyId: input.companyId, position: input.position, date: row.attendanceDate, time: row.checkIn ?? undefined, scheduleId: row.shiftId });
+  const now = clockMinutes(input.time);
+  const todayRows = rows.filter((row) => row.attendanceDate === input.date);
+  const candidates: DatedRow[] = [];
+  for (const row of rows) {
+    if (!row.checkIn) continue;
+    if (row.attendanceDate === yesterday) {
+      const schedule = await scheduleOf(row);
+      if (!crossesMidnight(schedule.startTime, schedule.endTime) || now > overnightWindowEnd(schedule.startTime, schedule.endTime)) continue;
+    }
+    candidates.push({ row, date: row.attendanceDate });
+  }
+  candidates.sort((a, b) => a.date.localeCompare(b.date) || (a.row.checkIn ?? "").localeCompare(b.row.checkIn ?? ""));
+  const latest = candidates.at(-1) ?? null;
+  const used = new Set(todayRows.filter((row) => row.checkIn).map((row) => row.shiftId));
+  const unused = options.filter((option) => !used.has(option.id));
+  const available = unused.filter((option) => extraShiftOpen(option, input.time));
+  let active = latest && !latest.row.checkOut ? latest : null;
+  if (active && active.date === input.date && available.length) {
+    const schedule = await scheduleOf(active.row);
+    if (!crossesMidnight(schedule.startTime, schedule.endTime) && now > clockMinutes(schedule.endTime) + OVERNIGHT_CHECKOUT_GRACE_MINUTES) active = null;
+  }
+  return { todayRows, latest, active, options, unused, available };
+}
+
+/** The attendance an employee is working on now: the open shift, else the last one of today (or last night's, early in the morning). */
 export async function currentAttendance(input: { companyId: string; employeeId: string; timezone: string; now?: Date }) {
   const zoned = zonedParts(input.now ?? new Date(), input.timezone);
-  const columns = { checkIn: attendances.checkIn, checkOut: attendances.checkOut, status: attendances.status };
-  const [[today], [employee]] = await Promise.all([
-    db.select(columns).from(attendances).where(and(eq(attendances.companyId, input.companyId), eq(attendances.employeeId, input.employeeId), eq(attendances.attendanceDate, zoned.date))).limit(1),
-    db.select({ position: employees.position }).from(employees).where(and(eq(employees.id, input.employeeId), eq(employees.companyId, input.companyId))).limit(1),
-  ]);
-  if (today?.checkIn) return today;
-  const overnight = await openOvernightAttendance(db, { companyId: input.companyId, employeeId: input.employeeId, position: employee?.position ?? null, date: zoned.date, time: zoned.time });
-  return overnight ? { checkIn: overnight.row.checkIn, checkOut: overnight.row.checkOut, status: overnight.row.status } : today ?? null;
+  const [employee] = await db.select({ position: employees.position }).from(employees).where(and(eq(employees.id, input.employeeId), eq(employees.companyId, input.companyId))).limit(1);
+  const state = await attendanceState(db, { companyId: input.companyId, employeeId: input.employeeId, position: employee?.position ?? null, date: zoned.date, time: zoned.time });
+  const row = state.active?.row ?? state.latest?.row ?? state.todayRows[0];
+  return row ? { checkIn: row.checkIn, checkOut: row.checkOut, status: row.status } : null;
 }
 
 /** Late only on a working day of a configured schedule, and only past start time + grace. */
@@ -362,35 +403,48 @@ export async function allowedAttendanceLocations(executor: Executor, companyId: 
   return executor.select(columns).from(attendanceLocations).where(active);
 }
 
+/** The option whose start is closest to `time` (the suggestion shown in the shift picker). */
+const closestShift = (shifts: ShiftOption[], time: string) => shifts.reduce((best, shift) => clockDistance(shift.startTime, time) < clockDistance(best.startTime, time) ? shift : best);
+
 export async function getSelfAttendanceStatus(context: SelfAttendanceContext, now = new Date()) {
   const zoned = zonedParts(now, context.timezone);
-  const [[employee], [todayAttendance], rules] = await Promise.all([
+  const [[employee], rules] = await Promise.all([
     db.select({ position: employees.position }).from(employees).where(and(eq(employees.id, context.employeeId), eq(employees.companyId, context.companyId))).limit(1),
-    db.select({ id: attendances.id, checkIn: attendances.checkIn, checkOut: attendances.checkOut, status: attendances.status, shiftId: attendances.shiftId }).from(attendances).where(and(eq(attendances.companyId, context.companyId), eq(attendances.employeeId, context.employeeId), eq(attendances.attendanceDate, zoned.date))).limit(1),
     selfAttendanceRules(context.companyId, context.employeeId),
   ]);
   const position = employee?.position ?? null;
-  // Before today's check-in, an open night shift from yesterday is still the working day.
-  const overnight = todayAttendance?.checkIn ? null : await openOvernightAttendance(db, { companyId: context.companyId, employeeId: context.employeeId, position, date: zoned.date, time: zoned.time });
-  const attendance = overnight?.row ?? todayAttendance;
-  const workDate = overnight?.date ?? zoned.date;
-  const [schedule, shifts] = await Promise.all([
-    resolveSchedule(db, { companyId: context.companyId, position, date: workDate, time: overnight?.row.checkIn ?? zoned.time, scheduleId: attendance?.shiftId }),
-    // The shift is chosen once, at check-in; afterwards the recorded one applies.
-    attendance?.checkIn ? [] : positionShiftOptions(db, context.companyId, position, zoned.date),
-  ]);
+  const state = await attendanceState(db, { companyId: context.companyId, employeeId: context.employeeId, position, date: zoned.date, time: zoned.time });
+  let attendance: AttendanceRow | null, workDate = zoned.date, shifts: ShiftOption[] = [], scheduleId: string | null | undefined, nextAction: "check_in" | "check_out" | null;
+  if (state.active) {
+    // Waiting for its check-out (yesterday's while a night shift is still open).
+    ({ row: attendance, date: workDate } = state.active);
+    scheduleId = attendance.shiftId; nextAction = "check_out";
+  } else if (!state.latest) {
+    // First check-in of the day: every shift of the position today may be picked, as before.
+    attendance = state.todayRows.find((row) => !row.checkIn) ?? null;
+    shifts = state.options; scheduleId = attendance?.shiftId; nextAction = "check_in";
+  } else if (state.available.length) {
+    // Another shift of today (rotating shifts): a fresh attendance; a single remaining shift is taken without asking.
+    attendance = null;
+    shifts = state.available.length > 1 ? state.available : [];
+    scheduleId = closestShift(state.available, zoned.time).id; nextAction = "check_in";
+  } else {
+    ({ row: attendance, date: workDate } = state.latest);
+    scheduleId = attendance.shiftId; nextAction = null;
+  }
+  const schedule = await resolveSchedule(db, { companyId: context.companyId, position, date: workDate, time: attendance?.checkIn ?? zoned.time, scheduleId });
   return {
     employee: { id: context.employeeId, name: context.employeeName },
     company: { id: context.companyId, name: context.companyName, timezone: context.timezone },
     schedule,
     rules,
-    attendance: attendance ?? null,
+    attendance: attendance ? { id: attendance.id, checkIn: attendance.checkIn, checkOut: attendance.checkOut, status: attendance.status, shiftId: attendance.shiftId } : null,
     /** The day this attendance belongs to: yesterday while an overnight shift waits for its check-out. */
     attendanceDate: workDate,
     /** Non-empty only when check-in must pick one of several shifts; suggestedShiftId = start closest to now. */
     shifts,
     suggestedShiftId: shifts.length ? schedule.id ?? null : null,
-    nextAction: !attendance?.checkIn ? "check_in" : !attendance.checkOut ? "check_out" : null,
+    nextAction,
     serverTime: now.toISOString(),
   };
 }
@@ -418,7 +472,7 @@ export async function recordAttendanceEvent(input: {
   const zoned = zonedParts(occurredAt, input.timezone);
   try {
     return await withTransactionRetry(() => db.transaction(async (tx) => {
-      const [employee] = await tx.select({ id: employees.id, userId: employees.userId, position: employees.position, lockLocation: employees.lockLocation }).from(employees).where(and(eq(employees.id, input.employeeId), eq(employees.companyId, input.companyId), eq(employees.status, "active"))).limit(1);
+      const [employee] = await tx.select({ id: employees.id, userId: employees.userId, position: employees.position, lockLocation: employees.lockLocation }).from(employees).where(and(eq(employees.id, input.employeeId), eq(employees.companyId, input.companyId), eq(employees.status, "active"))).for("update").limit(1);
       if (!employee) throw new AttendanceError("Karyawan aktif tidak ditemukan.", 404);
       // Kunci Lokasi off: the employee may check in outside the radius (coordinates are still recorded).
       if (input.source === "self" && employee.lockLocation) {
@@ -443,26 +497,58 @@ export async function recordAttendanceEvent(input: {
         }
       }
 
-      // The employee's row for the day is locked, so concurrent requests for the same employee run
-      // one after another while different employees never wait on each other. Duplicates are also
-      // blocked by the unique indexes (employee_id, attendance_date) and (attendance_id, type).
-      // A check-out after midnight closes yesterday's night shift when today has no check-in yet.
+      // The employee row is locked (see the select above), so concurrent requests for the same employee run one
+      // after another while different employees never wait on each other. Duplicates are also blocked by the
+      // unique constraints (employee_id, attendance_date, shift_id) and (attendance_id, type).
+      const state = await attendanceState(tx, { companyId: input.companyId, employeeId: input.employeeId, position: employee.position, date: zoned.date, time: zoned.time });
+      let attendance: { id: string; checkIn: string | null; checkOut: string | null; status: AttendanceRow["status"]; shiftId: string | null; note: string | null };
       let workDate = zoned.date;
+      let schedule: ResolvedSchedule;
       if (input.action === "check_out") {
-        const [today] = await tx.select({ checkIn: attendances.checkIn }).from(attendances).where(and(eq(attendances.companyId, input.companyId), eq(attendances.employeeId, input.employeeId), eq(attendances.attendanceDate, zoned.date))).limit(1);
-        if (!today?.checkIn) workDate = (await openOvernightAttendance(tx, { companyId: input.companyId, employeeId: input.employeeId, position: employee.position, date: zoned.date, time: zoned.time }))?.date ?? zoned.date;
+        // Closes the open shift: today's, or yesterday's night shift after midnight.
+        if (!state.active) throw new AttendanceError(state.latest?.row.checkOut ? "Absen pulang hari ini sudah tercatat." : "Absen masuk harus dicatat sebelum absen pulang.", 409);
+        workDate = state.active.date;
+        [attendance] = await tx.select().from(attendances).where(eq(attendances.id, state.active.row.id)).for("update");
+        if (attendance.checkOut) throw new AttendanceError("Absen pulang hari ini sudah tercatat.", 409);
+        schedule = await resolveSchedule(tx, { companyId: input.companyId, position: employee.position, date: workDate, time: attendance.checkIn ?? zoned.time, scheduleId: attendance.shiftId });
+      } else {
+        if (state.active) throw new AttendanceError(state.active.date === zoned.date && !state.available.length ? "Absen masuk hari ini sudah tercatat." : "Masih ada shift yang belum absen pulang. Catat absen pulang terlebih dahulu.", 409);
+        const extra = state.todayRows.some((row) => row.checkIn) || (Boolean(state.latest) && input.source === "self");
+        let scheduleId: string | null | undefined;
+        if (extra) {
+          // Another shift on a date that already has one (rotating shifts). The employee only gets the shifts whose
+          // window is open; an administrator may record any shift not used yet that day.
+          const choices = input.source === "self" ? state.available : state.unused;
+          if (!choices.length) throw new AttendanceError("Absen masuk hari ini sudah tercatat.", 409);
+          if (input.scheduleId) {
+            if (!choices.some((shift) => shift.id === input.scheduleId)) throw new AttendanceError(state.options.some((shift) => shift.id === input.scheduleId) ? "Absen masuk untuk shift ini sudah tercatat atau belum dibuka." : "Shift yang dipilih tidak berlaku untuk jabatan Anda hari ini.", 422);
+            scheduleId = input.scheduleId;
+          } else if (choices.length === 1 || input.source !== "self") {
+            scheduleId = closestShift(choices, zoned.time).id;
+          } else {
+            throw new AttendanceError("Pilih shift kerja Anda terlebih dahulu sebelum absen masuk.", 422);
+          }
+        } else if (state.options.length) {
+          if (input.scheduleId) {
+            if (!state.options.some((shift) => shift.id === input.scheduleId)) throw new AttendanceError("Shift yang dipilih tidak berlaku untuk jabatan Anda hari ini.", 422);
+            scheduleId = input.scheduleId;
+          } else if (input.source === "self") {
+            throw new AttendanceError("Pilih shift kerja Anda terlebih dahulu sebelum absen masuk.", 422);
+          }
+        }
+        schedule = await resolveSchedule(tx, { companyId: input.companyId, position: employee.position, date: workDate, time: zoned.time, scheduleId });
+        const shiftId = schedule.id ?? null;
+        // A row of today without a check-in (e.g. marked Alpa/Izin by an administrator) takes the check-in: for a
+        // single-shift position whatever shift the administrator picked, otherwise the row of the chosen shift.
+        const blank = state.todayRows.find((row) => !row.checkIn && (row.shiftId === shiftId || (!extra && (row.shiftId === null || state.options.length < 2))));
+        if (blank) {
+          [attendance] = await tx.select().from(attendances).where(eq(attendances.id, blank.id)).for("update");
+        } else {
+          const [created] = await tx.insert(attendances).values({ companyId: input.companyId, employeeId: input.employeeId, attendanceDate: zoned.date, shiftId, status: "present" }).onConflictDoNothing().returning();
+          if (!created) throw new AttendanceError("Absen masuk untuk shift ini sudah tercatat.", 409);
+          attendance = created;
+        }
       }
-      const lockDay = () => tx.select().from(attendances).where(and(eq(attendances.companyId, input.companyId), eq(attendances.employeeId, input.employeeId), eq(attendances.attendanceDate, workDate))).for("update").limit(1);
-      let [attendance] = await lockDay();
-      if (!attendance) {
-        if (input.action === "check_out") throw new AttendanceError("Absen masuk harus dicatat sebelum absen pulang.", 409);
-        [attendance] = await tx.insert(attendances).values({ companyId: input.companyId, employeeId: input.employeeId, attendanceDate: zoned.date, status: "present" }).onConflictDoNothing().returning();
-        // Another request created the row first: wait for its lock, then re-read.
-        if (!attendance) [attendance] = await lockDay();
-      }
-      if (input.action === "check_in" && attendance.checkIn) throw new AttendanceError("Absen masuk hari ini sudah tercatat.", 409);
-      if (input.action === "check_out" && attendance.checkOut) throw new AttendanceError("Absen pulang hari ini sudah tercatat.", 409);
-      if (input.action === "check_out" && !attendance.checkIn) throw new AttendanceError("Absen masuk harus dicatat sebelum absen pulang.", 409);
 
       let photoAssetId: string | null = null;
       if (input.photo) {
@@ -481,20 +567,8 @@ export async function recordAttendanceEvent(input: {
         photoAssetId = asset.id;
       }
 
-      let scheduleId = attendance.shiftId;
-      if (input.action === "check_in") {
-        const shifts = await positionShiftOptions(tx, input.companyId, employee.position, zoned.date);
-        if (shifts.length) {
-          if (input.scheduleId) {
-            if (!shifts.some((shift) => shift.id === input.scheduleId)) throw new AttendanceError("Shift yang dipilih tidak berlaku untuk jabatan Anda hari ini.", 422);
-            scheduleId = input.scheduleId;
-          } else if (input.source === "self") {
-            throw new AttendanceError("Pilih shift kerja Anda terlebih dahulu sebelum absen masuk.", 422);
-          }
-        }
-      }
-      const schedule = await resolveSchedule(tx, { companyId: input.companyId, position: employee.position, date: workDate, time: zoned.time, scheduleId });
-      const status = input.action === "check_in" && isLateCheckIn(schedule, zoned.time) ? "late" : attendance.status;
+      // A check-in decides the status anew (a row marked Alpa/Izin beforehand becomes Hadir or Terlambat).
+      const status = input.action === "check_in" ? (isLateCheckIn(schedule, zoned.time) ? "late" : "present") : attendance.status;
       await tx.insert(attendanceEvents).values({
         attendanceId: attendance.id,
         companyId: input.companyId,

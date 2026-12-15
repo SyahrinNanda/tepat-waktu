@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { CalendarClock, CheckCircle2, Clock3, Users } from "lucide-react";
 import { db } from "@/db";
 import { attendances, employees, leaveRequests } from "@/db/schema";
@@ -39,10 +39,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // Admin, GM, HRD: the company. Manager: their Divisi. Staff: only themselves.
   const scope = await accessScope({ companyId: context.companyId, userId: context.session.user.id, role: context.role });
   const scopeFilter = employeeScopeFilter(scope);
-  const [[total], [present], [late], [pending], recent] = await Promise.all([
+  const [[total], todayStatuses, [pending], recent] = await Promise.all([
     db.select({ value: count() }).from(employees).where(and(eq(employees.companyId, context.companyId), eq(employees.status, "active"), scopeFilter)),
-    db.select({ value: count() }).from(attendances).innerJoin(employees, eq(attendances.employeeId, employees.id)).where(and(eq(attendances.companyId, context.companyId), eq(attendances.attendanceDate, today), eq(attendances.status, "present"), scopeFilter)),
-    db.select({ value: count() }).from(attendances).innerJoin(employees, eq(attendances.employeeId, employees.id)).where(and(eq(attendances.companyId, context.companyId), eq(attendances.attendanceDate, today), eq(attendances.status, "late"), scopeFilter)),
+    db.selectDistinct({ employeeId: attendances.employeeId, status: attendances.status }).from(attendances).innerJoin(employees, eq(attendances.employeeId, employees.id)).where(and(eq(attendances.companyId, context.companyId), eq(attendances.attendanceDate, today), inArray(attendances.status, ["present", "late"]), scopeFilter)),
     db.select({ value: count() }).from(leaveRequests).innerJoin(employees, eq(leaveRequests.employeeId, employees.id)).where(and(eq(leaveRequests.companyId, context.companyId), eq(leaveRequests.status, "pending"), scopeFilter)),
     db.select({ id: attendances.id, name: employees.name, position: employees.position, checkIn: attendances.checkIn, status: attendances.status })
       .from(attendances).innerJoin(employees, eq(attendances.employeeId, employees.id))
@@ -50,7 +49,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   ]);
   const appSettings = await getAppSettings(context.companyId);
   const firstName = context.session.user.name.split(" ")[0];
-  const recorded = Number(present.value) + Number(late.value);
+  // People, not attendances: an employee on rotating shifts may have two shifts today. Late in either shift = late.
+  const lateIds = new Set(todayStatuses.filter((row) => row.status === "late").map((row) => row.employeeId));
+  const present = { value: new Set(todayStatuses.filter((row) => !lateIds.has(row.employeeId)).map((row) => row.employeeId)).size };
+  const late = { value: lateIds.size };
+  const recorded = present.value + late.value;
   const rate = Number(total.value) ? Math.round((recorded / Number(total.value)) * 100) : 0;
 
   return (

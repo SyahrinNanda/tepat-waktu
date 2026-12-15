@@ -106,7 +106,7 @@ export default async function Page({ searchParams }: PageProps) {
       gte(attendances.attendanceDate, from),
       lte(attendances.attendanceDate, until),
     ))
-    .orderBy(desc(attendances.attendanceDate));
+    .orderBy(desc(attendances.attendanceDate), desc(attendances.checkIn));
 
   const eventRows = rows.length ? await db.select({
     attendanceId: attendanceEvents.attendanceId,

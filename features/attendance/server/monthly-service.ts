@@ -159,9 +159,11 @@ export async function fetchMonthlyAttendanceSummary({
     // A location or schedule filter lists only the people who attended there / on that schedule.
     if ((locationId || shiftId) && records.length === 0) continue;
 
-    let presensiCount = 0;
-    let izinCutiCount = 0;
-    let alpaCount = 0;
+    // Days are counted per date: an employee on rotating shifts may have two attendances on one date.
+    const presentDates = new Set<string>();
+    const leaveDates = new Set<string>();
+    const absentDates = new Set<string>();
+    const shiftIds = new Set<string>();
     let terlambatMinutes = 0;
     let jamKerjaMinutes = 0;
     let jamAktualMinutes = 0;
@@ -174,7 +176,7 @@ export async function fetchMonthlyAttendanceSummary({
     let assignedLocationId: string | null = null;
 
     for (const rec of records) {
-      if (rec.shiftId) assignedShiftId = rec.shiftId;
+      if (rec.shiftId) { assignedShiftId = rec.shiftId; shiftIds.add(rec.shiftId); }
       if (rec.checkInLocationId) assignedLocationId = rec.checkInLocationId;
 
       const shiftInfo = rec.shiftId ? shiftMap.get(rec.shiftId) : null;
@@ -183,7 +185,7 @@ export async function fetchMonthlyAttendanceSummary({
       const scheduledDuration = shiftInfo ? shiftInfo.duration : defaultShiftDuration;
 
       if (rec.status === "present" || rec.status === "late") {
-        presensiCount += 1;
+        presentDates.add(rec.attendanceDate);
         jamKerjaMinutes += scheduledDuration;
 
         // Check in. On a night shift a check-in after midnight is the same shift (start 22:00, in 00:10 = 24:10).
@@ -233,16 +235,20 @@ export async function fetchMonthlyAttendanceSummary({
           }
         }
       } else if (rec.status === "leave") {
-        izinCutiCount += 1;
+        leaveDates.add(rec.attendanceDate);
       } else if (rec.status === "absent") {
         // Alpa is reported on its own so it is never mistaken for permitted leave.
-        alpaCount += 1;
+        absentDates.add(rec.attendanceDate);
       }
     }
 
     if (assignedShiftId && shiftMap.has(assignedShiftId)) {
-      assignedShiftName = shiftMap.get(assignedShiftId)!.name;
+      assignedShiftName = [...shiftIds].map((id) => shiftMap.get(id)?.name).filter(Boolean).join(", ");
     }
+    // A date with a worked shift is not also leave or alpa; a leave date is not alpa.
+    const presensiCount = presentDates.size;
+    const izinCutiCount = [...leaveDates].filter((date) => !presentDates.has(date)).length;
+    const alpaCount = [...absentDates].filter((date) => !presentDates.has(date) && !leaveDates.has(date)).length;
 
     summaries.push({
       employeeId: emp.id,
@@ -553,25 +559,25 @@ export async function importMonthlyAttendanceExcel(request: Request) {
     return Response.json({ error: "Tidak ada baris data valid untuk diimpor." }, { status: 400 });
   }
 
-  // Upsert into attendances
+  // One attendance per shift: a date may hold several rows. The imported row (no shift column) replaces the
+  // date's only row, or is added when the date has none; a date with several shifts is edited in Presensi Harian.
   let importedCount = 0;
+  const skipped: string[] = [];
   for (const item of rowsToInsert) {
-    await db
-      .insert(attendances)
-      .values(item)
-      .onConflictDoUpdate({
-        target: [attendances.employeeId, attendances.attendanceDate],
-        set: {
-          checkIn: item.checkIn,
-          checkOut: item.checkOut,
-          breakStart: item.breakStart,
-          breakEnd: item.breakEnd,
-          status: item.status,
-          note: item.note,
-          updatedAt: new Date(),
-        },
-      });
+    const existing = await db.select({ id: attendances.id }).from(attendances)
+      .where(and(eq(attendances.companyId, item.companyId), eq(attendances.employeeId, item.employeeId), eq(attendances.attendanceDate, item.attendanceDate)));
+    if (existing.length > 1) { skipped.push(item.attendanceDate); continue; }
+    const values = { checkIn: item.checkIn, checkOut: item.checkOut, breakStart: item.breakStart, breakEnd: item.breakEnd, status: item.status, note: item.note, updatedAt: new Date() };
+    if (existing.length) await db.update(attendances).set(values).where(eq(attendances.id, existing[0].id));
+    else await db.insert(attendances).values(item);
     importedCount += 1;
+  }
+  if (skipped.length) {
+    return Response.json({
+      ok: true,
+      count: importedCount,
+      message: `Berhasil mengimpor ${importedCount} data kehadiran. ${skipped.length} baris dilewati karena tanggalnya sudah punya lebih dari satu shift (${[...new Set(skipped)].slice(0, 5).join(", ")}); ubah lewat Presensi Harian.`,
+    });
   }
 
   return Response.json({

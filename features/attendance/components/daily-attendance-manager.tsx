@@ -177,16 +177,17 @@ export function DailyAttendanceManager({
 
   // Merge active employees with daily records to represent both registered & unregistered attendance
   const combinedRows = useMemo(() => {
-    const recordMap = new Map<string, DailyAttendanceRecord>();
+    // One attendance per shift: an employee on rotating shifts may have several rows on the date (one per shift).
+    const recordMap = new Map<string, DailyAttendanceRecord[]>();
     for (const rec of records) {
-      recordMap.set(rec.employeeId, rec);
+      recordMap.set(rec.employeeId, [...(recordMap.get(rec.employeeId) ?? []), rec]);
     }
 
-    return employees.map((emp) => {
-      const rec = recordMap.get(emp.id);
-      if (rec) return rec;
+    return employees.flatMap((emp): DailyAttendanceRecord[] => {
+      const recs = recordMap.get(emp.id);
+      if (recs) return [...recs].sort((a, b) => (a.checkIn ?? "").localeCompare(b.checkIn ?? ""));
 
-      return {
+      return [{
         id: "",
         employeeId: emp.id,
         employeeName: emp.name,
@@ -207,7 +208,7 @@ export function DailyAttendanceManager({
         breakEnd: null,
         status: "absent" as const,
         note: null,
-      };
+      }];
     });
   }, [employees, records]);
 
@@ -220,14 +221,17 @@ export function DailyAttendanceManager({
     let izin = 0;
     let alpa = 0;
 
-    for (const row of combinedRows) {
-      if (row.checkIn) masuk++;
+    // Counted per employee, not per row (shift).
+    const byEmployee = new Map<string, DailyAttendanceRecord[]>();
+    for (const row of combinedRows) byEmployee.set(row.employeeId, [...(byEmployee.get(row.employeeId) ?? []), row]);
+    for (const rows of byEmployee.values()) {
+      if (rows.some((row) => row.checkIn)) masuk++;
       else belumMasuk++;
 
-      if (row.checkIn && !row.checkOut) belumKeluar++;
-      if (row.status === "late") terlambat++;
-      if (row.status === "leave") izin++;
-      if (row.status === "absent" && row.id) alpa++;
+      if (rows.some((row) => row.checkIn && !row.checkOut)) belumKeluar++;
+      if (rows.some((row) => row.status === "late")) terlambat++;
+      if (rows.some((row) => row.status === "leave")) izin++;
+      if (rows.some((row) => row.status === "absent" && row.id)) alpa++;
     }
 
     return { masuk, belumMasuk, belumKeluar, terlambat, izin, alpa };
@@ -602,7 +606,7 @@ export function DailyAttendanceManager({
                       .toUpperCase();
 
                     return (
-                      <tr key={row.employeeId}>
+                      <tr key={`${row.employeeId}:${row.id}`}>
                         <td className="daily-col-date">
                           <span>{formatDisplayDate(date)}</span>
                         </td>
@@ -951,6 +955,8 @@ function AttendanceModal({
       const formData = new FormData();
       formData.set("employeeId", selectedEmployee.id);
       formData.set("date", modalDate);
+      // Editing names its row, so the employee's other shift of that date is never overwritten.
+      if (editingRecord?.id && modalDate === defaultDate) formData.set("attendanceId", editingRecord.id);
       if (selectedShiftId) formData.set("shiftId", selectedShiftId);
 
       // Check-in data

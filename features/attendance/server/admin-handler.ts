@@ -7,6 +7,7 @@ import {
   AttendanceError,
   attendanceManagerContext,
   deleteAttendanceWithPhotos,
+  positionShiftOptions,
   requestMetadata,
   uploadAttendancePhoto,
 } from "@/features/attendance/server/attendance-service";
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
     if (!employeeId) throw new AttendanceError("Karyawan wajib dipilih.", 400);
 
     const [employee] = await db
-      .select({ id: employees.id, name: employees.name })
+      .select({ id: employees.id, name: employees.name, position: employees.position })
       .from(employees)
       .where(and(eq(employees.id, employeeId), eq(employees.companyId, context.companyId), eq(employees.status, "active")))
       .limit(1);
@@ -42,10 +43,11 @@ export async function POST(request: Request) {
     const breakStartTime = String(form.get("breakStartTime") || form.get("breakStart") || "").trim() || null;
     const breakEndTime = String(form.get("breakEndTime") || form.get("breakEnd") || "").trim() || null;
     const shiftId = String(form.get("shiftId") || "").trim() || null;
+    const attendanceId = String(form.get("attendanceId") || "").trim() || null;
     const checkInLocationId = String(form.get("checkInLocationId") || "").trim() || null;
     const checkOutLocationId = String(form.get("checkOutLocationId") || "").trim() || null;
     // Referenced shift and locations must belong to this company.
-    const parsedIds = z.uuid().nullable().array().safeParse([shiftId, checkInLocationId, checkOutLocationId]);
+    const parsedIds = z.uuid().nullable().array().safeParse([shiftId, checkInLocationId, checkOutLocationId, attendanceId]);
     if (!parsedIds.success) throw new AttendanceError("Shift atau lokasi kehadiran tidak valid.", 400);
     if (shiftId) {
       const [shift] = await db.select({ id: workSchedules.id }).from(workSchedules).where(and(eq(workSchedules.id, shiftId), eq(workSchedules.companyId, context.companyId))).limit(1);
@@ -98,11 +100,21 @@ export async function POST(request: Request) {
       : null;
 
     const result = await db.transaction(async (tx) => {
-      let [attendance] = await tx
-        .select()
-        .from(attendances)
-        .where(and(eq(attendances.companyId, context.companyId), eq(attendances.employeeId, employeeId), eq(attendances.attendanceDate, attendanceDate)))
-        .limit(1);
+      // One attendance per shift: an edit names its row (attendanceId); otherwise the date's row of the same shift
+      // is updated, or the date's only row when the position works a single shift (as before). A different shift
+      // on a date that already has one becomes a second attendance.
+      const sameDay = await tx.select().from(attendances)
+        .where(and(eq(attendances.companyId, context.companyId), eq(attendances.employeeId, employeeId), eq(attendances.attendanceDate, attendanceDate)));
+      let attendance: (typeof sameDay)[number] | undefined;
+      if (attendanceId) {
+        attendance = sameDay.find((row) => row.id === attendanceId);
+        if (!attendance) throw new AttendanceError("Data kehadiran yang diubah tidak ditemukan pada tanggal ini.", 404);
+        if (shiftId && shiftId !== attendance.shiftId && sameDay.some((row) => row.id !== attendance!.id && row.shiftId === shiftId)) throw new AttendanceError("Karyawan sudah punya kehadiran untuk shift itu pada tanggal ini.", 409);
+      } else {
+        if (!shiftId && sameDay.length > 1) throw new AttendanceError("Karyawan punya beberapa shift pada tanggal ini. Pilih shift yang ingin diubah.", 400);
+        attendance = sameDay.find((row) => row.shiftId === shiftId);
+        if (!attendance && sameDay.length === 1 && (!shiftId || !sameDay[0].shiftId || (await positionShiftOptions(tx, context.companyId, employee.position, attendanceDate)).length < 2)) attendance = sameDay[0];
+      }
 
       const fmtTime = (t: string | null) => (t ? (t.length === 5 ? `${t}:00` : t) : null);
       if (!attendance) {
@@ -235,6 +247,9 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof AttendanceError) return NextResponse.json({ message: error.message }, { status: error.status });
     if (error instanceof z.ZodError) return NextResponse.json({ message: "Data kehadiran tidak valid.", issues: error.issues }, { status: 400 });
+    // attendance_employee_date_shift_unique: that shift is already recorded for the employee on that date.
+    const cause = (error as { cause?: { code?: string } } | null)?.cause;
+    if (cause?.code === "23505") return NextResponse.json({ message: "Karyawan sudah punya kehadiran untuk shift itu pada tanggal ini." }, { status: 409 });
     console.error("Admin attendance API error", error);
     return NextResponse.json({ message: error instanceof Error ? error.message : "Kehadiran belum dapat disimpan." }, { status: 500 });
   }

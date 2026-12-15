@@ -428,6 +428,13 @@
       "when": 1796222608217,
       "tag": "0060_duration_discount",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797300000000,
+      "tag": "0061_attendance_per_shift",
+      "breakpoints": true
     }
   ]
 }

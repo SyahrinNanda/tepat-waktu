@@ -96,5 +96,16 @@ const manual = (amount: number): EmployeeAttendanceRule => ({ absentRule: "manua
   check(s.summary.workedHours === 8.5, "Istirahat yang dicatat karyawan dipakai (30 menit)", JSON.stringify(s.summary.workedHours));
 }
 
+// (m) One attendance per shift: two shifts on one date pay 2 days on a daily wage, and a date with a worked
+// shift is never alpa even when another row of that date is marked Alpa.
+{
+  const shift = (date: string, checkIn: string, checkOut: string, status: "present" | "late" = "present") => ({ date, scheduleId: null, status, checkIn, checkOut, breakStart: null, breakEnd: null });
+  const s = slip({ basis: "daily", rows: [shift("2026-11-02", "01:00:00", "07:00:00"), shift("2026-11-02", "19:00:00", "23:00:00", "late"), shift("2026-11-03", "08:00:00", "17:00:00"), shift("2026-11-04", "08:00:00", "17:00:00"), shift("2026-11-05", "08:00:00", "17:00:00")] });
+  const wage = s.earnings.find((item) => item.name === "Upah Harian");
+  check(s.summary.daysWorked === 5 && wage?.quantity === 5 && s.summary.lateDays === 1 && s.summary.absentDays === 0, "Dua shift satu tanggal: upah harian 2 hari untuk tanggal itu, tanpa alpa", JSON.stringify({ summary: s.summary, wage }));
+  const m = slip({ rows: [shift("2026-11-02", "01:00:00", "07:00:00"), alpa("2026-11-02"), worked("2026-11-03"), worked("2026-11-04"), worked("2026-11-05")] });
+  check(m.summary.absentDays === 0, "Tanggal yang punya shift hadir tidak dihitung alpa", JSON.stringify(m.summary));
+}
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed, ${passed + failed} total`);
 if (failed) process.exitCode = 1;
