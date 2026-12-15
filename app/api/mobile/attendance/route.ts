@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { attendanceEvents, attendances, employees } from "@/db/schema";
+import { attendanceEvents, attendances, employees, workSchedules } from "@/db/schema";
 import { AttendanceError, selfAttendanceContext } from "@/features/attendance/server/attendance-service";
 import { accessScope, employeeScopeFilter } from "@/features/access/team-scope";
 
@@ -33,9 +33,10 @@ export async function GET(request: Request) {
     const rows = await db.select({
       id: attendances.id, employeeId: attendances.employeeId, name: employees.name,
       attendanceDate: attendances.attendanceDate, checkIn: attendances.checkIn,
-      checkOut: attendances.checkOut, status: attendances.status, note: attendances.note,
+      checkOut: attendances.checkOut, status: attendances.status, note: attendances.note, shiftName: workSchedules.name,
       checkInPhotoId: checkInEvent.photoAssetId, checkOutPhotoId: checkOutEvent.photoAssetId,
     }).from(attendances).innerJoin(employees, eq(attendances.employeeId, employees.id))
+      .leftJoin(workSchedules, eq(workSchedules.id, attendances.shiftId))
       .leftJoin(checkInEvent, and(eq(checkInEvent.attendanceId, attendances.id), eq(checkInEvent.type, "check_in")))
       .leftJoin(checkOutEvent, and(eq(checkOutEvent.attendanceId, attendances.id), eq(checkOutEvent.type, "check_out")))
       .where(and(eq(attendances.companyId, context.companyId), scope === "self" ? eq(attendances.employeeId, context.employeeId) : teamFilter,
