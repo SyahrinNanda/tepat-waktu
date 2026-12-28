@@ -19,7 +19,7 @@ check(complaintOverdueStep(start, at(15))?.days === 14 && complaintOverdueStep(s
 check(canRemoveNotifications("admin", false) && canRemoveNotifications("owner", false) && canRemoveNotifications("admin", true), "Admin, owner, Super Admin boleh hapus");
 check(!canRemoveNotifications("hrd", false) && !canRemoveNotifications("general_manager", false) && !canRemoveNotifications("employee", false), "HRD, GM, karyawan tidak boleh hapus");
 const uuid = "0622fc72-0151-4667-a3b5-ca18ed8631e9";
-check(["a", "l", "o", "c", "lr", "or", "ce"].every((prefix) => NOTIFICATION_ID.test(`${prefix}-${uuid}`)) && NOTIFICATION_ID.test(`cn-${uuid}-14`) && NOTIFICATION_ID.test(`cp-${uuid}-7`), "Format id notifikasi valid diterima");
+check(["a", "l", "o", "c", "lr", "or", "ce", "fp"].every((prefix) => NOTIFICATION_ID.test(`${prefix}-${uuid}`)) && NOTIFICATION_ID.test(`cn-${uuid}-14`) && NOTIFICATION_ID.test(`cp-${uuid}-7`), "Format id notifikasi valid diterima");
 check(!NOTIFICATION_ID.test(`x-${uuid}`) && !NOTIFICATION_ID.test("a-1; drop table") && !NOTIFICATION_ID.test(`a-${uuid}-`), "Id tidak valid ditolak");
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

@@ -3,7 +3,7 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Megaphone, ScrollText, TicketPercent, AlarmClock, BarChart3, Filter, Building2, CreditCard, ExternalLink, LayoutDashboard, LogOut, Menu, MessageCircle, Settings, Tags, Users, Video, X, UserX } from "lucide-react";
+import { Megaphone, ScrollText, TicketPercent, AlarmClock, BarChart3, Filter, Building2, CreditCard, ExternalLink, LayoutDashboard, LogOut, Menu, MessageCircle, Settings, Tags, Users, Video, X, UserX, HardDrive } from "lucide-react";
 import { useState } from "react";
 import { signOut } from "@/lib/auth-client";
 import { Logo } from "./logo";
@@ -20,6 +20,7 @@ const items: NavItem[] = [
   { href: "/superadmin/users", label: "Kelola Seluruh Akun", icon: Users },
   { href: "/superadmin/penghapusan-akun", label: "Permintaan Hapus Akun", icon: UserX },
   { href: "/superadmin/perusahaan", label: "Semua Perusahaan", icon: Building2 },
+  { href: "/superadmin/penyimpanan", label: "Penyimpanan File", icon: HardDrive },
   { href: "/superadmin/langganan", label: "Semua Langganan", icon: CreditCard },
   { href: "/superadmin/retensi", label: "Retensi Pelanggan", icon: AlarmClock },
   { href: "/superadmin/pendapatan", label: "Laporan Pendapatan", icon: BarChart3 },

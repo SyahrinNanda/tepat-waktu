@@ -445,6 +445,24 @@ export const employeeLeaveEntitlements = pgTable("employee_leave_entitlements", 
   index("employee_leave_entitlements_company_year_idx").on(table.companyId, table.year),
 ]);
 
+/** A super admin's manual removal of old stored files of one company (the records themselves stay). */
+export const filePurges = pgTable("file_purges", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  performedByUserId: text("performed_by_user_id").references(() => user.id, { onDelete: "set null" }),
+  performedByName: text("performed_by_name").notNull(),
+  performedByEmail: text("performed_by_email").notNull(),
+  months: integer("months").notNull(),
+  cutoff: timestamp("cutoff", { withTimezone: true }).notNull(),
+  kinds: text("kinds").array().notNull(),
+  fileCount: integer("file_count").default(0).notNull(),
+  byteTotal: bigint("byte_total", { mode: "number" }).default(0).notNull(),
+  failedCount: integer("failed_count").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  /** Null while the purge runs (it continues after the super admin's request returns). */
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+}, (table) => [index("file_purges_company_idx").on(table.companyId, table.createdAt)]);
+
 export const fileAssets = pgTable(
   "file_assets",
   {
@@ -460,11 +478,15 @@ export const fileAssets = pgTable(
     byteSize: integer("byte_size").notNull(),
     checksumSha256: text("checksum_sha256").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    /** Set when the stored object was removed by a file purge; the row stays so every reference keeps working. */
+    purgedAt: timestamp("purged_at", { withTimezone: true }),
+    purgeId: uuid("purge_id").references(() => filePurges.id, { onDelete: "set null" }),
   },
   (table) => [
     uniqueIndex("file_assets_object_key_unique").on(table.objectKey),
     index("file_assets_company_idx").on(table.companyId, table.category),
     index("file_assets_owner_employee_idx").on(table.ownerEmployeeId),
+    index("file_assets_purge_idx").on(table.purgeId),
   ],
 );
 

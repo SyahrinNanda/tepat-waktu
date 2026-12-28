@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
-import { and, asc, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { employees, fileAssets, visitAttachments, visitLocations, visits } from "@/db/schema";
 import { compressUpload, storedFileName } from "@/lib/file-compression";
@@ -379,6 +379,8 @@ export async function exportVisitPhotos(companyId: string, from?: string, to?: s
         .where(
           and(
             eq(fileAssets.companyId, companyId),
+            // Attachments whose stored file was removed by an old-file purge are left out of the ZIP.
+            isNull(fileAssets.purgedAt),
             inArray(
               visitAttachments.visitId,
               rows.map((row) => row.id),

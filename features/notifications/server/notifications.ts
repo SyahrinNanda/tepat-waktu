@@ -1,16 +1,19 @@
-import { and, desc, eq, gte, inArray, isNull, lt, lte, ne, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or } from "drizzle-orm";
 import { db } from "@/db";
-import { announcements, contractExpiryNotices, employeeComplaints, employees, leaveRequests, notificationReads, notificationStates, overtimeRequests } from "@/db/schema";
+import { announcements, contractExpiryNotices, employeeComplaints, employees, filePurges, leaveRequests, notificationReads, notificationStates, overtimeRequests } from "@/db/schema";
 import { deliverContractExpiryPushes, raiseContractExpiryNotices } from "@/features/employees/server/contract-expiry";
 import { contractNoticeWhen } from "@/features/employees/contract-expiry-rules";
 import { COMPLAINT_FOLLOW_UP_DAYS, complaintOverdueStep, NOTIFICATION_ID } from "@/features/notifications/notification-rules";
+import { formatBytes, isPurgeKind, PURGE_KIND_LABELS } from "@/features/storage/purge-kinds";
 
-export type NotificationKind = "announcement" | "complaint" | "complaint_overdue" | "leave" | "overtime" | "leave_result" | "overtime_result" | "contract";
+export type NotificationKind = "announcement" | "complaint" | "complaint_overdue" | "leave" | "overtime" | "leave_result" | "overtime_result" | "contract" | "file_purge";
 export type NotificationItem = { id: string; kind: NotificationKind; title: string; body: string; href: string; at: string; read: boolean };
 export type NotificationFeed = { items: NotificationItem[]; unread: number };
 
 const REVIEWER_ROLES = ["admin", "owner", "general_manager", "hrd"];
 const COMPLAINT_ROLES = ["admin", "owner", "hrd"];
+/** Told when a super admin removed the company's old stored files. */
+const STORAGE_ROLES = ["admin", "owner"];
 const WINDOW_DAYS = 30;
 /** Rows read per source; the feed is cut to the caller's limit after read/removed items are applied. */
 const SOURCE_LIMIT = 100;
@@ -34,6 +37,7 @@ type FeedInput = { companyId: string; userId: string; role: string; isSuperAdmin
  *   or still Ditinjau / Diproses 7, 14, 21, ... days later;
  * - the requester: their leave / overtime request was approved or rejected;
  * - admin / GM / HRD: a non-permanent contract ends in 14, 7 or 1 day(s); the employee: their own contract.
+ * - admin: a super admin removed the company's old photos and documents (file_purges with at least one file).
  *
  * Read: the user opened the item (notification_states.read_at) or chose "Tandai semua dibaca" / opened
  * the mobile list after it appeared (notification_reads.seen_at). Removed items (dismissed_at) never return.
@@ -51,7 +55,7 @@ export async function notificationFeed(input: FeedInput, options: { scope?: "unr
   await raiseContractExpiryNotices({ companyId: input.companyId }).catch((error) => console.error("Contract notices failed", error));
   void deliverContractExpiryPushes({ companyId: input.companyId }).catch((error) => console.error("Contract notice pushes failed", error));
 
-  const [news, leaves, overtimes, complaints, unreviewed, processing, ownLeaves, ownOvertimes, contracts, [seen]] = await Promise.all([
+  const [news, leaves, overtimes, complaints, unreviewed, processing, ownLeaves, ownOvertimes, contracts, purges, [seen]] = await Promise.all([
     db.select({ id: announcements.id, title: announcements.title, summary: announcements.summary, at: announcements.createdAt }).from(announcements)
       .where(and(eq(announcements.companyId, input.companyId), eq(announcements.status, "published"), ne(announcements.createdBy, input.userId), gte(announcements.createdAt, since)))
       .orderBy(desc(announcements.createdAt)).limit(SOURCE_LIMIT),
@@ -86,6 +90,10 @@ export async function notificationFeed(input: FeedInput, options: { scope?: "unr
       .from(contractExpiryNotices).innerJoin(employees, and(eq(employees.id, contractExpiryNotices.employeeId), eq(employees.contractEndDate, contractExpiryNotices.endDate)))
       .where(and(eq(contractExpiryNotices.companyId, input.companyId), eq(employees.status, "active"), gte(contractExpiryNotices.createdAt, since), reviewer && !input.isSuperAdmin ? undefined : eq(employees.userId, input.userId)))
       .orderBy(desc(contractExpiryNotices.createdAt)).limit(SOURCE_LIMIT),
+    STORAGE_ROLES.includes(input.role) ? db.select({ id: filePurges.id, kinds: filePurges.kinds, cutoff: filePurges.cutoff, months: filePurges.months, files: filePurges.fileCount, bytes: filePurges.byteTotal, at: filePurges.createdAt }).from(filePurges)
+      // Once the purge has finished (or was cut off by a restart 30+ minutes ago), so the numbers are final.
+      .where(and(eq(filePurges.companyId, input.companyId), gte(filePurges.fileCount, 1), gte(filePurges.createdAt, since), or(isNotNull(filePurges.finishedAt), lt(filePurges.createdAt, new Date(now.getTime() - 30 * 60_000)))))
+      .orderBy(desc(filePurges.createdAt)).limit(SOURCE_LIMIT) : [],
     db.select({ seenAt: notificationReads.seenAt }).from(notificationReads).where(eq(notificationReads.userId, input.userId)).limit(1),
   ]);
 
@@ -109,6 +117,9 @@ export async function notificationFeed(input: FeedInput, options: { scope?: "unr
     ...contracts.map((row) => row.userId === input.userId
       ? { id: `ce-${row.id}`, kind: "contract" as const, title: `Kontrak kerja Anda berakhir ${contractNoticeWhen(row.daysLeft)}`, body: `Berakhir ${dateLabel(row.endDate)} · hubungi HRD untuk perpanjangan`, href: "/dashboard", at: row.at.toISOString() }
       : { id: `ce-${row.id}`, kind: "contract" as const, title: `Kontrak ${row.name} berakhir ${contractNoticeWhen(row.daysLeft)}`, body: `${row.contractType} · berakhir ${dateLabel(row.endDate)}`, href: `/dashboard/karyawan/${row.employeeId}?tab=kontrak`, at: row.at.toISOString() }),
+    ...purges.map((row) => ({ id: `fp-${row.id}`, kind: "file_purge" as const, title: `File lama telah dihapus (lebih dari ${row.months} bulan)`,
+      body: `${row.kinds.filter(isPurgeKind).map((kind) => PURGE_KIND_LABELS[kind]).join(", ")} yang diunggah sebelum ${new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(row.cutoff)} · ${row.files} file (${formatBytes(row.bytes)}). Data kehadiran dan pengajuan tetap tersimpan.`,
+      href: "/dashboard", at: row.at.toISOString() })),
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   const states = built.length

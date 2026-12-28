@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     const context = await selfAttendanceContext(request);
     const feed = await notificationFeed({ companyId: context.companyId, userId: context.userId, role: context.role, isSuperAdmin: false }, { scope: "all", limit: BELL_LIMIT });
     // Released app builds only know the original kinds (an unknown kind has no icon there).
-    const legacyKind = { contract: "announcement", complaint_overdue: "complaint" } as const;
+    const legacyKind = { contract: "announcement", complaint_overdue: "complaint", file_purge: "announcement" } as const;
     const items = feed.items.map((item) => (item.kind in legacyKind ? { ...item, kind: legacyKind[item.kind as keyof typeof legacyKind] } : item));
     // The app marks the first `unread` rows as new, so count the unread rows at the top of the list.
     const leadingUnread = items.findIndex((item) => item.read);

@@ -113,6 +113,13 @@ export async function getPrivateObject(bucket: string, key: string) {
   };
 }
 
+/** Removes a stored object. An object that is already gone counts as removed. */
 export async function deletePrivateObject(bucket: string, key: string) {
-  await getClient().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  try {
+    await getClient().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  } catch (error) {
+    const name = (error as { name?: string })?.name;
+    if (name === "NoSuchKey" || name === "NotFound") return;
+    throw error;
+  }
 }

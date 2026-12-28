@@ -21,4 +21,4 @@ export function canRemoveNotifications(role: string, isSuperAdmin: boolean) {
 }
 
 /** Ids of feed items (server/notifications.ts): "<prefix>-<uuid>", plus "-<days>" for the weekly complaint reminders. */
-export const NOTIFICATION_ID = /^(a|l|o|c|lr|or|ce|cn|cp)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-\d{1,4})?$/;
+export const NOTIFICATION_ID = /^(a|l|o|c|lr|or|ce|cn|cp|fp)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-\d{1,4})?$/;

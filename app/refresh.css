@@ -723,6 +723,20 @@ button.leave-paid:hover { box-shadow: 0 0 0 2px currentColor inset; }
 
 /* Log aktivitas: sejajarkan tombol dengan input */
 .audit-filters .field { margin: 0; }
+.storage-filters { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 2.4fr) auto; }
+.storage-kinds { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+.storage-kinds legend { padding: 0; margin-bottom: 6px; }
+.storage-kind { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
+.storage-detail { padding: 18px 20px; margin-bottom: 12px; display: grid; gap: 12px; }
+.storage-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.storage-detail-head h2 { margin: 2px 0; font-size: 20px; }
+.storage-detail-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.storage-history-title { margin: 6px 0 0; font-size: 15px; }
+.storage-result { display: block; margin-top: 6px; color: var(--ink-soft); max-width: 280px; }
+tr.is-selected td { background: var(--cream); }
+.storage-kinds-cell { white-space: normal; min-width: 180px; }
+.storage-result-cell { white-space: nowrap; }
+@media (max-width: 760px) { .storage-filters { grid-template-columns: 1fr; } }
 .audit-filters .input { height: 46px; }
 .audit-filters-actions { display: flex; gap: 8px; align-items: center; }
 .audit-filters-actions .btn { height: 46px; padding: 0 22px; box-shadow: none; }

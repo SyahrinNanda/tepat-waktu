@@ -32,10 +32,11 @@ export const AUDIT_ACTIONS = {
   "company.delete": "Hapus perusahaan beserta seluruh datanya",
   "deletion_request.process": "Proses permintaan hapus akun",
   "deletion_request.reject": "Tolak permintaan hapus akun",
+  "storage.purge": "Hapus file lama perusahaan",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 
-type Actor = { user: { id: string; name: string; email: string } };
+type Actor = { user: { id: string | null; name: string; email: string } };
 
 /**
  * Records a privileged action. Pass the transaction when the change itself runs in one, so the
