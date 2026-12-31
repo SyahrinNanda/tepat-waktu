@@ -98,7 +98,7 @@ export function CoordinateMap({ latitude, longitude, onChange, searchEnabled = f
     navigator.geolocation.getCurrentPosition((position) => {
       const nextLatitude = rounded(position.coords.latitude), nextLongitude = rounded(position.coords.longitude);
       hasSearchBias.current = true;
-      mapRef.current?.setView([nextLatitude, nextLongitude], 18, { animate: true });
+      mapRef.current?.setView([nextLatitude, nextLongitude], 18, { animate: false });
       onChange(nextLatitude, nextLongitude);
       if (position.coords.accuracy > 25) setLocationError(`Akurasi lokasi perangkat ±${Math.round(position.coords.accuracy)} m. Periksa dan sesuaikan pin sebelum menyimpan.`);
     }, () => setLocationError("Lokasi saat ini tidak dapat dibaca. Periksa izin lokasi browser."), { enableHighAccuracy: true, timeout: 10000 });
@@ -131,7 +131,8 @@ export function CoordinateMap({ latitude, longitude, onChange, searchEnabled = f
     setQuery(result.displayName);
     setResults([]);
     hasSearchBias.current = true;
-    mapRef.current?.setView([result.latitude, result.longitude], 18, { animate: true });
+    // Tanpa animasi: efek koordinat langsung memanggil panTo, yang akan membatalkan animasi zoom.
+    mapRef.current?.setView([result.latitude, result.longitude], 18, { animate: false });
     onChange(result.latitude, result.longitude);
     onAddressSelect?.(result.displayName);
   }
